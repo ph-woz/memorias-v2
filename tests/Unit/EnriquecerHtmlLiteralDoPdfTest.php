@@ -410,7 +410,11 @@ class EnriquecerHtmlLiteralDoPdfTest extends TestCase
             $resultado,
         );
         $this->assertMatchesRegularExpression(
-            '/<\/table><\/div>\s*<p[^>]*>.*?Numbers represent the type localities listed in the table\.<\/p>\s*'
+            '/<\/table><\/div>\s*<p[^>]*style="[^"]*text-align:\s*center[^"]*"[^>]*>\s*<img\b[^>]*fig-1\.jpg/is',
+            $resultado,
+        );
+        $this->assertMatchesRegularExpression(
+            '/fig-1\.jpg[^>]*>\s*<\/p>\s*<p[^>]*>.*?Numbers represent the type localities listed in the table\.<\/p>\s*'
             .'<p>almost inexistent in some of the endemic countries/is',
             $resultado,
         );
@@ -423,16 +427,19 @@ class EnriquecerHtmlLiteralDoPdfTest extends TestCase
         $posChagas = stripos($resultado, 'Chagas disease');
         $posImg = stripos($resultado, 'fig-1.jpg');
         $posValid = stripos($resultado, 'Valid species');
+        $posCaption = stripos($resultado, 'Numbers represent the type localities listed in the table');
 
         $this->assertNotFalse($posGov);
         $this->assertNotFalse($posTabela);
         $this->assertNotFalse($posAlmost);
         $this->assertNotFalse($posImg);
         $this->assertNotFalse($posValid);
+        $this->assertNotFalse($posCaption);
         $this->assertLessThan($posTabela, $posGov);
-        $this->assertLessThan($posAlmost, $posTabela);
         $this->assertLessThan($posTabela, $posValid);
         $this->assertLessThan($posImg, $posTabela);
+        $this->assertLessThan($posCaption, $posImg);
+        $this->assertLessThan($posAlmost, $posCaption);
         $this->assertLessThan($posChagas, $posTabela);
     }
 
@@ -520,5 +527,44 @@ class EnriquecerHtmlLiteralDoPdfTest extends TestCase
         $this->assertNotFalse($posTabela);
         $this->assertNotFalse($posImg);
         $this->assertLessThan($posImg, $posTabela);
+    }
+
+    public function test_figuras_ficam_logo_apos_a_tabela_antes_da_legenda(): void
+    {
+        $tabela = '<div class="tabela-pdf-scroll"><table><caption>TABLE I</caption>'
+            .'<tbody><tr><td>Jacundá</td></tr></tbody></table></div>';
+
+        $html = '<p>programs are not strongly supported by governmental institutions or are</p>'
+            .$tabela
+            .'<p>Distributional map of the 46 Triatominae species. Numbers represent the type localities listed in the table.</p>'
+            .'<p>almost inexistent in some of the endemic countries.</p>'
+            .'<p>Furthermore, vector control continues.</p>'
+            .'<p style="text-align:center"><img src="/storage/artigos/conteudo/x/fig-flate-1.jpg" alt="fig-flate-1"></p>'
+            .'<h2><strong>REFERENCES</strong></h2>';
+
+        $resultado = (new EnriquecerHtmlLiteralDoPdf)->garantirTabelaHtml($html, []);
+
+        $this->assertMatchesRegularExpression(
+            '/<\/table><\/div>\s*<p[^>]*style="[^"]*text-align:\s*center[^"]*"[^>]*>\s*<img\b[^>]*fig-flate-1\.jpg[^>]*>\s*<\/p>\s*'
+            .'<p[^>]*>Distributional map.*?listed in the table\.<\/p>\s*'
+            .'<p>almost inexistent/is',
+            $resultado,
+        );
+
+        $posTabela = stripos($resultado, '<table');
+        $posImg = stripos($resultado, 'fig-flate-1.jpg');
+        $posCaption = stripos($resultado, 'Distributional map');
+        $posAlmost = stripos($resultado, 'almost inexistent');
+        $posRefs = stripos($resultado, 'REFERENCES');
+
+        $this->assertNotFalse($posTabela);
+        $this->assertNotFalse($posImg);
+        $this->assertNotFalse($posCaption);
+        $this->assertNotFalse($posAlmost);
+        $this->assertNotFalse($posRefs);
+        $this->assertLessThan($posImg, $posTabela);
+        $this->assertLessThan($posCaption, $posImg);
+        $this->assertLessThan($posAlmost, $posCaption);
+        $this->assertLessThan($posRefs, $posAlmost);
     }
 }

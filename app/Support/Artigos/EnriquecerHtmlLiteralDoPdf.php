@@ -89,6 +89,7 @@ class EnriquecerHtmlLiteralDoPdf
             $html = $this->envolverTabelasComScroll($html);
             $html = $this->repararContinuacaoCortadaPorTabela($html);
             $html = $this->fundirQuebrasAposChamadaTabelaFigura($html);
+            $html = $this->reposicionarFigurasAposTabela($html);
 
             return trim($this->removerProsaDuplicadaDeTabela($html));
         }
@@ -111,6 +112,7 @@ class EnriquecerHtmlLiteralDoPdf
         $html = $this->anexarTabelaHtml($html, $tabela);
         $html = $this->repararContinuacaoCortadaPorTabela($html);
         $html = $this->fundirQuebrasAposChamadaTabelaFigura($html);
+        $html = $this->reposicionarFigurasAposTabela($html);
 
         return trim($this->removerProsaDuplicadaDeTabela($html));
     }
@@ -1342,12 +1344,65 @@ class EnriquecerHtmlLiteralDoPdf
             return $htmlAlinhado;
         }
 
-        // Ordem do PDF: frase cortada → tabela → legenda/nota da tabela → continuação do corpo.
+        // Ordem do PDF: frase cortada → tabela → figuras → legenda → continuação do corpo.
+        [$figurasHtml, $depoisNovo] = $this->extrairBlocosFiguraCentralizados($depoisNovo);
+
         return $antes
             .$tabela
+            .$figurasHtml
             .$legendaHtml
             .'<p>'.$continuacaoHtml.'</p>'
             .$depoisNovo;
+    }
+
+    /**
+     * PDF: TABLE I → mapas/figuras → legenda ("Distributional map…") → prosa.
+     * Garante que imgs centralizadas fiquem imediatamente após a table.
+     */
+    private function reposicionarFigurasAposTabela(string $html): string
+    {
+        if (preg_match('/<table\b/i', $html) !== 1) {
+            return $html;
+        }
+
+        [$figurasHtml, $semFiguras] = $this->extrairBlocosFiguraCentralizados($html);
+
+        if ($figurasHtml === '') {
+            return $html;
+        }
+
+        if (preg_match(
+            '/(?:<div\b[^>]*class="[^"]*tabela-pdf-scroll[^"]*"[^>]*>\s*)?<table\b.*?<\/table>(?:\s*<\/div>)?/is',
+            $semFiguras,
+            $tm,
+            PREG_OFFSET_CAPTURE,
+        ) !== 1) {
+            return $html;
+        }
+
+        $fimTabela = $tm[0][1] + strlen($tm[0][0]);
+
+        return substr($semFiguras, 0, $fimTabela).$figurasHtml.substr($semFiguras, $fimTabela);
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function extrairBlocosFiguraCentralizados(string $html): array
+    {
+        $blocos = [];
+
+        $semFiguras = (string) preg_replace_callback(
+            '/<p\b[^>]*style="[^"]*text-align:\s*center[^"]*"[^>]*>\s*<img\b[^>]*>\s*<\/p>/is',
+            function (array $m) use (&$blocos): string {
+                $blocos[] = $m[0];
+
+                return '';
+            },
+            $html,
+        );
+
+        return [implode('', $blocos), $semFiguras];
     }
 
     /**
