@@ -319,4 +319,36 @@ TXT;
         $this->assertStringStartsWith('Since 2003, coronaviruses', $resultado['marcador_inicio_corpo']);
         $this->assertStringNotContainsString('How to cite', $resultado['marcador_inicio_corpo']);
     }
+
+    public function test_extrai_titulo_e_autor_de_editorial_sem_indices_no_topo(): void
+    {
+        $texto = <<<'TXT'
+Mem Inst Oswaldo Cruz, Rio de Janeiro, Vol. 118: e230001, 2023 1|2online | memorias.ioc.fiocruz.br
+EDITORIAL
+doi: 10.1590/0074-02760230001
+Editorial
+Some remarks on peer review and preprints
+In 2013 the biomedical research community saw the birth of its first preprint server, the bioRxiv.
+The science dissemination through article editing and publishing is grounded on peer review.
+Adeilton Alves Brandão | Editor in chief
+Fundação Oswaldo Cruz-Fiocruz, Instituto Oswaldo Cruz, Rio de Janeiro, RJ, Brasil
+Corresponding author: adeilton.brandao@fiocruz.br
+https://orcid.org/0000-0001-5877-607X
+Received 05 June 2023
+Accepted 06 June 2023
+REFERENCES
+1. Baldwin M. Credibility, peer review, and Nature. 2015.
+TXT;
+
+        $resultado = (new HeuristicaMetadadosPdfMemorias)->completar($texto, []);
+
+        $this->assertSame('Some remarks on peer review and preprints', $resultado['titulo']);
+        $this->assertSame('10.1590/0074-02760230001', $resultado['doi']);
+        $this->assertSame([
+            ['nome' => 'Adeilton Alves Brandão', 'marcadores' => null],
+        ], $resultado['autores']);
+        $this->assertStringStartsWith('In 2013 the biomedical research community', $resultado['marcador_inicio_corpo']);
+        $this->assertStringContainsString('adeilton.brandao@fiocruz.br', (string) $resultado['autor_correspondente']);
+        $this->assertSame('REFERENCES', $resultado['marcador_inicio_referencias']);
+    }
 }

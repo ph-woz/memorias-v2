@@ -155,7 +155,82 @@ class HeuristicaMetadadosPdfMemorias
             }
         }
 
+        // EDITORIAL / short pieces: não há autores com índice no topo — título vem após doi/rótulo.
+        return $this->extrairTituloSemBlocoAutores($inicio);
+    }
+
+    /**
+     * Layout EDITORIAL (e similares): tipo → doi → rótulo → título → prosa, sem "Nome\n1".
+     */
+    private function extrairTituloSemBlocoAutores(string $inicio): ?string
+    {
+        $tipos = $this->expressaoTiposArtigoCurtos();
+
+        if (preg_match('/\b(?:'.$tipos.')\b\s*(.+)$/isu', $inicio, $m) !== 1) {
+            return null;
+        }
+
+        $linhasTitulo = [];
+
+        foreach (preg_split('/\R/u', $m[1]) ?: [] as $linha) {
+            $linha = trim($linha);
+
+            if ($linha === '') {
+                continue;
+            }
+
+            if (preg_match('/^doi:\s*\S+/iu', $linha) === 1) {
+                continue;
+            }
+
+            if (preg_match('/^(?:'.$tipos.')$/iu', $linha) === 1) {
+                continue;
+            }
+
+            if ($this->linhaPareceProsaDeCorpo($linha) || $this->linhaPareceAssinaturaEditorial($linha)) {
+                break;
+            }
+
+            if (mb_strlen($linha) > 180) {
+                break;
+            }
+
+            $linhasTitulo[] = $linha;
+
+            if (count($linhasTitulo) >= 3) {
+                break;
+            }
+        }
+
+        $titulo = $this->compactar(implode(' ', $linhasTitulo));
+
+        if (mb_strlen($titulo) >= 15 && ! $this->tituloIncluiAutores($titulo)) {
+            return $titulo;
+        }
+
         return null;
+    }
+
+    private function expressaoTiposArtigoCurtos(): string
+    {
+        return 'EDITORIAL|SHORT COMMUNICATION|LETTER(?:\s+TO\s+THE\s+EDITOR)?|PERSPECTIVE|COMMENTARY|OPINION|VIEWPOINT';
+    }
+
+    private function linhaPareceProsaDeCorpo(string $linha): bool
+    {
+        if (mb_strlen($linha) >= 90) {
+            return true;
+        }
+
+        return preg_match('/^(In|The|Although|Despite|This|We|Our|Since|For|To|It)\s+\S+/u', $linha) === 1
+            && mb_strlen($linha) >= 40;
+    }
+
+    private function linhaPareceAssinaturaEditorial(string $linha): bool
+    {
+        return preg_match('/\|\s*Editor\b/iu', $linha) === 1
+            || preg_match('/^Corresponding authors?:/iu', $linha) === 1
+            || preg_match('/^REFERENCES?\b/u', $linha) === 1;
     }
 
     /**
@@ -217,36 +292,61 @@ class HeuristicaMetadadosPdfMemorias
         $token = '(?:\d{1,2}(?:,\d{1,2})*|[\/+])';
         $lookahead = '(?=\s*(?:,|\n\s*\d{1,2}\s*\n\s*(?:Fundação|Fundacao|Universidade|Institut|Centro|College|University|Departamento|Department|Laborat)))';
 
+        $autores = [];
+
         if (preg_match_all(
             '/(?:,\s*)?('.$nome.')[ \t]*\n[ \t]*((?:'.$token.')(?:[ \t]*\n[ \t]*'.$token.')*)'.$lookahead.'/u',
             $inicio,
             $matches,
             PREG_SET_ORDER,
-        ) === 0) {
+        ) > 0) {
+            foreach ($matches as $match) {
+                $nomeAutor = trim($match[1]);
+                $marcadores = $this->compactarMarcadores($match[2]);
+
+                if ($nomeAutor === '' || mb_strlen($nomeAutor) < 5 || str_contains($nomeAutor, "\n")) {
+                    continue;
+                }
+
+                if (preg_match('/\b(institut|universit|fundação|fundacao|laborat|france|brasil|brazil|region|infection|disease)\b/iu', $nomeAutor) === 1) {
+                    continue;
+                }
+
+                $autores[$nomeAutor] = [
+                    'nome' => $nomeAutor,
+                    'marcadores' => $marcadores !== '' ? $marcadores : null,
+                ];
+            }
+        }
+
+        if ($autores !== []) {
+            return array_values($autores);
+        }
+
+        return $this->extrairAutoresAssinaturaEditorial($inicio);
+    }
+
+    /**
+     * @return list<array{nome: string, marcadores: ?string}>
+     */
+    private function extrairAutoresAssinaturaEditorial(string $texto): array
+    {
+        if (preg_match(
+            '/(?:^|\n)\s*([A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\n|]{5,80}?)\s*\|\s*Editor(?:\s+in\s+chief)?\b/iu',
+            $texto,
+            $m,
+        ) !== 1) {
             return [];
         }
 
-        $autores = [];
+        $nome = trim(preg_replace('/\s+/u', ' ', $m[1]) ?? $m[1]);
 
-        foreach ($matches as $match) {
-            $nomeAutor = trim($match[1]);
-            $marcadores = $this->compactarMarcadores($match[2]);
-
-            if ($nomeAutor === '' || mb_strlen($nomeAutor) < 5 || str_contains($nomeAutor, "\n")) {
-                continue;
-            }
-
-            if (preg_match('/\b(institut|universit|fundação|fundacao|laborat|france|brasil|brazil|region|infection|disease)\b/iu', $nomeAutor) === 1) {
-                continue;
-            }
-
-            $autores[$nomeAutor] = [
-                'nome' => $nomeAutor,
-                'marcadores' => $marcadores !== '' ? $marcadores : null,
-            ];
+        // Cabeçalho de página ("Adeilton Alves Brandão 2|2") não é assinatura.
+        if ($nome === '' || preg_match('/\d\s*$/u', $nome) === 1 || str_contains($nome, '|')) {
+            return [];
         }
 
-        return array_values($autores);
+        return [['nome' => $nome, 'marcadores' => null]];
     }
 
     private function compactarMarcadores(string $raw): string
@@ -523,10 +623,13 @@ class HeuristicaMetadadosPdfMemorias
     private function extrairMarcadorCorpo(string $texto): ?string
     {
         // Layout clássico do portal: corpo editorial completo após Accepted.
+        // Em EDITORIAL o Accepted fica no rodapé (antes de REFERENCES) — não usar.
         if (preg_match('/Accepted\s+\d{1,2}\s+\w+\s+\d{4}\s*(.+)/isu', $texto, $m) === 1) {
             $depois = $this->compactar($m[1]);
 
-            if (preg_match('/^(How to cite|Handling editor)/iu', $depois) !== 1) {
+            if (
+                preg_match('/^(How to cite|Handling editor|REFERENCES?|REFER[EÊ]NCIAS?|BIBLIOGRAPHY|BIBLIOGRAFIA)\b/iu', $depois) !== 1
+            ) {
                 $marcador = $this->janelaMarcador($depois);
 
                 if ($marcador !== null) {
@@ -541,6 +644,21 @@ class HeuristicaMetadadosPdfMemorias
 
             if (preg_match('/^(doi\s*:|Financial support|Received\b|Accepted\b|How to cite|Handling editor)/iu', $depois) !== 1) {
                 return $this->janelaMarcador($depois);
+            }
+        }
+
+        // EDITORIAL: prosa começa logo após o título.
+        $titulo = $this->extrairTitulo(mb_substr($texto, 0, 9000));
+
+        if ($titulo !== null) {
+            $pos = mb_stripos($texto, $titulo);
+
+            if ($pos !== false) {
+                $depois = ltrim(mb_substr($texto, $pos + mb_strlen($titulo)));
+
+                if ($depois !== '' && $this->linhaPareceProsaDeCorpo(mb_substr($depois, 0, 120))) {
+                    return $this->janelaMarcador($this->compactar($depois));
+                }
             }
         }
 

@@ -504,6 +504,14 @@ class MontarArtigoLiteralDoPdf
             return null;
         }
 
+        // EDITORIAL: Accepted fica no rodapé, imediatamente antes de REFERENCES.
+        if ($depois !== '' && preg_match(
+            '/^(REFERENCES?|REFER[EÊ]NCIAS?|BIBLIOGRAPHY|BIBLIOGRAFIA)\b/u',
+            $depois,
+        ) === 1) {
+            return null;
+        }
+
         return $this->offsetBytesParaMb($textoPdf, $fimAccepted);
     }
 

@@ -109,6 +109,63 @@ class RefinarMetadadosExtracaoPdf
             }
         }
 
+        // EDITORIAL sem autores no topo: tipo → doi → rótulo → título → prosa.
+        return $this->extrairTituloEditorialSemAutores($inicio);
+    }
+
+    private function extrairTituloEditorialSemAutores(string $inicio): ?string
+    {
+        $tipos = 'EDITORIAL|SHORT COMMUNICATION|LETTER(?:\s+TO\s+THE\s+EDITOR)?|PERSPECTIVE|COMMENTARY|OPINION|VIEWPOINT';
+
+        if (preg_match('/\b(?:'.$tipos.')\b\s*(.+)$/isu', $inicio, $m) !== 1) {
+            return null;
+        }
+
+        $linhasTitulo = [];
+
+        foreach (preg_split('/\R/u', $m[1]) ?: [] as $linha) {
+            $linha = trim($linha);
+
+            if ($linha === '') {
+                continue;
+            }
+
+            if (preg_match('/^doi:\s*\S+/iu', $linha) === 1) {
+                continue;
+            }
+
+            if (preg_match('/^(?:'.$tipos.')$/iu', $linha) === 1) {
+                continue;
+            }
+
+            if (mb_strlen($linha) >= 90) {
+                break;
+            }
+
+            if (
+                preg_match('/^(In|The|Although|Despite|This|We|Our|Since|For|To|It)\s+\S+/u', $linha) === 1
+                && mb_strlen($linha) >= 40
+            ) {
+                break;
+            }
+
+            if (preg_match('/\|\s*Editor\b|^Corresponding authors?:|^REFERENCES?\b/iu', $linha) === 1) {
+                break;
+            }
+
+            $linhasTitulo[] = $linha;
+
+            if (count($linhasTitulo) >= 3) {
+                break;
+            }
+        }
+
+        $titulo = $this->compactarLinhas(implode(' ', $linhasTitulo));
+
+        if (mb_strlen($titulo) >= 15 && ! $this->tituloIncluiAutores($titulo) && ! $this->tituloPareceCabecalho($titulo)) {
+            return $titulo;
+        }
+
         return null;
     }
 
