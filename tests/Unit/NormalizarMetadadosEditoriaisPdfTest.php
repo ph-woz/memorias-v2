@@ -60,6 +60,23 @@ class NormalizarMetadadosEditoriaisPdfTest extends TestCase
         );
     }
 
+    public function test_reinsere_espaco_quando_sup_do_portal_cola_numero_na_instituicao(): void
+    {
+        // strip_tags de <sup>1</sup>Fundação… → "1Fundação…"
+        $bruto = '1Fundação de Medicina Tropical Dr Heitor Vieira Dourado, Manaus, AM, Brasil'
+            .'2Fundação Centro de Controle de Oncologia do Estado do Amazonas, Manaus, AM, Brasil'
+            .'3Universidade Federal do Estado do Rio de Janeiro/Universidade Federal do Rio de Janeiro, Rio de Janeiro, RJ, Brasil';
+
+        $html = (new NormalizarMetadadosEditoriaisPdf)->enderecoInstituicoes($bruto);
+
+        $this->assertSame(
+            '<p><sup>1</sup>Fundação de Medicina Tropical Dr Heitor Vieira Dourado, Manaus, AM, Brasil<br>'
+            .'<sup>2</sup>Fundação Centro de Controle de Oncologia do Estado do Amazonas, Manaus, AM, Brasil<br>'
+            .'<sup>3</sup>Universidade Federal do Estado do Rio de Janeiro/Universidade Federal do Rio de Janeiro, Rio de Janeiro, RJ, Brasil</p>',
+            $html,
+        );
+    }
+
     public function test_restaura_quebras_do_autor_correspondente(): void
     {
         $bruto = 'Financial support: CNPq, FAPESP (process no. 2016/08176-9), FAPERJ. '

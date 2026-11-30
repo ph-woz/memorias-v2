@@ -58,6 +58,7 @@ class MontarArtigoLiteralDoPdfExtrasTest extends TestCase
 
         $resultado = (new MontarArtigoLiteralDoPdf)->montar($texto, [
             'titulo' => 'Titulo Exato Do Artigo',
+            'doi' => '10.1590/0074-02760210015',
             'resumo' => 'Resumo literal do artigo para fidelidade completa ao original.',
             'autores' => ['Ana Souza'],
             'marcador_inicio_corpo' => 'Uruguay, various provinces in Argentina',
@@ -100,6 +101,142 @@ class MontarArtigoLiteralDoPdfExtrasTest extends TestCase
         $this->assertStringContainsString('Triatomines have been known', $textoCorpo);
     }
 
+    public function test_costura_hyperproteinorrachia_cortada_pela_table(): void
+    {
+        $texto = "Titulo Exato Dengue CSF\nMichele de Souza Bastos\n"
+            ."BACKGROUND Amazon forest abstract text for fidelity validation against source document.\n"
+            ."OBJECTIVE To evaluate CSF investigation in patients with dengue carefully.\n"
+            ."METHODS CSF samples of patients were analysed carefully in the laboratory.\n"
+            ."FINDINGS DENV infection was detected in several cerebrospinal fluid samples here.\n"
+            ."CONCLUSIONS CSF examination is an important diagnostic support tool here.\n"
+            ."Key words: flavivirus - cerebrospinal fluid - dengue virus\n"
+            ."doi: 10.1590/0074-02760180450\n"
+            ."Accepted 21 November 2018\n"
+            .'Dengue virus (DENV) is a sense stranded RNA virus belonging to genus Flavivirus family.'
+            .str_repeat(' Continuacao fiel do texto do autor sobre dengue e liquor.', 8)
+            ."\nNineteen patients (67.8%) had hyperproteinorrachia (>\n"
+            ."Mem Inst Oswaldo Cruz, Rio de Janeiro, Vol. 114, 2019 3|7\n"
+            ."TABLE\nIndividual clinical and laboratory features of the 28 patients with dengue virus (DENV) infection in central nervous system (CNS)\n"
+            ."Nº Age/ Sex Diagnosis\nWBC: white blood cells; Mycobacterium tuberculosis . “n.a.” = not available.\n"
+            ."Michele de Souza Bastos et al. 4|7\n"
+            ."45 mg/dL), which was very pronounced in nine patients (47.4%, 9/19) and was in range of 100-500 mg/dL.\n"
+            .str_repeat(' Continuacao fiel do texto do autor sobre dengue e liquor.', 10)
+            ."\nREFERENCES\n1. Autor A. Titulo. 2018.\n2. Autor B. Outro. 2019.";
+
+        $resultado = (new MontarArtigoLiteralDoPdf)->montar($texto, [
+            'titulo' => 'Titulo Exato Dengue CSF',
+            'doi' => '10.1590/0074-02760180450',
+            'resumo' => 'BACKGROUND Amazon forest abstract text for fidelity validation against source document. OBJECTIVE To evaluate CSF investigation in patients with dengue carefully. METHODS CSF samples of patients were analysed carefully in the laboratory. FINDINGS DENV infection was detected in several cerebrospinal fluid samples here. CONCLUSIONS CSF examination is an important diagnostic support tool here.',
+            'autores' => [['nome' => 'Michele de Souza Bastos', 'marcadores' => '1']],
+            'palavras_chave' => ['flavivirus', 'cerebrospinal fluid', 'dengue virus'],
+            'marcador_inicio_corpo' => 'Dengue virus (DENV) is a sense stranded RNA virus',
+            'marcador_inicio_referencias' => 'REFERENCES',
+        ]);
+
+        $plano = html_entity_decode(strip_tags((string) $resultado['conteudo_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $plano = trim(preg_replace('/\s+/u', ' ', $plano) ?? $plano);
+
+        $this->assertStringContainsString(
+            'Nineteen patients (67.8%) had hyperproteinorrachia (> 45 mg/dL), which was very pronounced in nine patients (47.4%, 9/19)',
+            $plano,
+        );
+        $this->assertStringNotContainsString('<p>45 mg/dL)', (string) $resultado['conteudo_html']);
+        $this->assertStringNotContainsString('et al. 4|7', $plano);
+    }
+
+    public function test_remove_cabecalho_de_pagina_com_particula_e_promove_subjects(): void
+    {
+        $texto = "Titulo Exato Dengue CSF\nMichele de Souza Bastos\n"
+            ."BACKGROUND Amazon forest abstract text for fidelity validation against source document.\n"
+            ."OBJECTIVE To evaluate CSF investigation in patients with dengue carefully.\n"
+            ."METHODS CSF samples of patients were analysed carefully in the laboratory.\n"
+            ."FINDINGS DENV infection was detected in several cerebrospinal fluid samples here.\n"
+            ."CONCLUSIONS CSF examination is an important diagnostic support tool here.\n"
+            ."Key words: flavivirus - cerebrospinal fluid - dengue virus\n"
+            ."doi: 10.1590/0074-02760180450\n"
+            ."Accepted 21 November 2018\n"
+            .'Dengue virus (DENV) is a sense stranded RNA virus belonging to genus Flavivirus family.'
+            .str_repeat(' Continuacao fiel do texto do autor sobre dengue e liquor.', 12)
+            ."\nMichele de Souza Bastos et al. 2|7\n"
+            ."SUBJECTS AND METHODS\n"
+            ."Study design, population and period - A retrospective study was conducted at the Tropical Medicine Foundation.\n"
+            .str_repeat(' Continuacao fiel do texto do autor sobre dengue e liquor.', 10)
+            ."\nREFERENCES\n1. Autor A. Titulo. 2018.\n2. Autor B. Outro. 2019.";
+
+        $resultado = (new MontarArtigoLiteralDoPdf)->montar($texto, [
+            'titulo' => 'Titulo Exato Dengue CSF',
+            'doi' => '10.1590/0074-02760180450',
+            'resumo' => 'BACKGROUND Amazon forest abstract text for fidelity validation against source document. OBJECTIVE To evaluate CSF investigation in patients with dengue carefully. METHODS CSF samples of patients were analysed carefully in the laboratory. FINDINGS DENV infection was detected in several cerebrospinal fluid samples here. CONCLUSIONS CSF examination is an important diagnostic support tool here.',
+            'autores' => [['nome' => 'Michele de Souza Bastos', 'marcadores' => '1']],
+            'palavras_chave' => ['flavivirus', 'cerebrospinal fluid', 'dengue virus'],
+            'marcador_inicio_corpo' => 'Dengue virus (DENV) is a sense stranded RNA virus',
+            'marcador_inicio_referencias' => 'REFERENCES',
+        ]);
+
+        $html = (string) $resultado['conteudo_html'];
+        $plano = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $this->assertStringNotContainsString('et al. 2|7', $plano);
+        $this->assertStringNotContainsString('Michele de SUBJECTS', $plano);
+        $this->assertStringContainsString('<h2><strong>SUBJECTS AND METHODS</strong></h2>', $html);
+        $this->assertStringContainsString('Study design, population and period', $plano);
+    }
+
+    public function test_respeita_paragrafos_com_sidebar_no_meio_da_coluna(): void
+    {
+        $texto = "Titulo Exato Dengue CSF\nMichele de Souza Bastos\n"
+            ."BACKGROUND Amazon forest abstract text for fidelity validation against source.\n"
+            ."OBJECTIVE To evaluate CSF investigation in patients with dengue.\n"
+            ."METHODS CSF samples of patients were analysed carefully in the lab.\n"
+            ."FINDINGS DENV infection was detected in several cerebrospinal fluid samples.\n"
+            ."CONCLUSIONS CSF examination is an important diagnostic support tool here.\n"
+            ."Key words: flavivirus - cerebrospinal fluid - dengue virus\n"
+            ."Dengue virus (DENV) is a sense stranded RNA virus, belonging to genus Flavivirus.\n"
+            ."Half of the world’s population is at risk of dengue infection.\n"
+            ."(1)\n"
+            ."Amazonia is the largest tropical forest of the world and majority of it is located in Amazonas state, Brazil.\n"
+            ."(2)\n"
+            .' Manaus is the largest city in the state. The population has suffered due to several dengue outbreaks with the introduction of DENV-1 in 1998, fol'
+            ."doi: 10.1590/0074-02760180450\n"
+            ."Financial support: MCTI/CNPQ/Universal 14/2014, FAPEAM Universal Amazonas 021/2012.\n"
+            ."+ Corresponding author: michele@fmt.am.gov.br\n"
+            ."Received 24 September 2018\n"
+            ."Accepted 21 November 2018\n"
+            ."lowed by DENV-2 in 2001, DENV-3 in 2002, and DENV-4 in 2008.\n"
+            ."(3)\n"
+            ." Since then, severe cases of infection, mostly in children have increased with every outbreak.\n"
+            ."(4)\n"
+            ." A new outbreak with simultaneous circulation of the four dengue serotypes started in Manaus in 2011 resulting in increased morbidity and mortality.\n"
+            ."(5)\n"
+            ."Dengue infection is often oligosymptomatic, but may also lead to a wide range of clinical manifestations including warning signs.\n"
+            ."The use of virological tests in combination with cerebrospinal fluid analysis may improve the sensitivity and specificity for neurological diagnosis.\n"
+            ."In this study, we have evaluated the frequency of dengue infection in CSF samples of patients from a Brazilian population.\n"
+            .str_repeat(' Continuacao fiel do texto do autor sobre dengue e liquor.', 15)
+            ."\nREFERENCES\n1. Autor A. Titulo. 2018.\n2. Autor B. Outro. 2019.";
+
+        $resultado = (new MontarArtigoLiteralDoPdf)->montar($texto, [
+            'titulo' => 'Titulo Exato Dengue CSF',
+            'doi' => '10.1590/0074-02760180450',
+            'resumo' => 'BACKGROUND Amazon forest abstract text for fidelity validation against source. OBJECTIVE To evaluate CSF investigation in patients with dengue. METHODS CSF samples of patients were analysed carefully in the lab. FINDINGS DENV infection was detected in several cerebrospinal fluid samples. CONCLUSIONS CSF examination is an important diagnostic support tool here.',
+            'autores' => [['nome' => 'Michele de Souza Bastos', 'marcadores' => '1']],
+            'palavras_chave' => ['flavivirus', 'cerebrospinal fluid', 'dengue virus'],
+            'marcador_inicio_corpo' => 'Dengue virus (DENV) is a sense stranded RNA virus',
+            'marcador_inicio_referencias' => 'REFERENCES',
+        ]);
+
+        $html = (string) $resultado['conteudo_html'];
+        $textoCorpo = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $this->assertStringStartsWith('Dengue virus (DENV) is a sense stranded RNA virus', ltrim($textoCorpo));
+        $this->assertDoesNotMatchRegularExpression('/(?<!fol)lowed by DENV-2/u', $textoCorpo);
+        $this->assertStringContainsString('followed by DENV-2', $textoCorpo);
+        $this->assertStringNotContainsString('Financial support', $textoCorpo);
+        $this->assertGreaterThanOrEqual(3, substr_count($html, '<p>'));
+        $this->assertStringContainsString('</p><p>', $html);
+        $this->assertMatchesRegularExpression('/infection\.\(1\)\s*<\/p><p>Amazonia is the largest/u', $html);
+        $this->assertMatchesRegularExpression('/mortality\.\(5\)\s*<\/p><p>Dengue infection is often/u', $html);
+    }
+
     public function test_corpo_comeca_apos_key_words_quando_accepted_precede_how_to_cite(): void
     {
         $texto = "Titulo Exato Do Artigo Moderno\nAna Souza\n"
@@ -125,6 +262,7 @@ class MontarArtigoLiteralDoPdfExtrasTest extends TestCase
 
         $resultado = (new MontarArtigoLiteralDoPdf)->montar($texto, [
             'titulo' => 'Titulo Exato Do Artigo Moderno',
+            'doi' => '10.1590/0074-02760250109',
             'resumo' => 'BACKGROUND Extracellular vesicles are involved in pathogenesis of infection. OBJECTIVES We analysed concentration and size in plasma samples. METHODS Plasma samples from patients were analysed carefully. FINDINGS NTA showed an increased concentration of microparticles. MAIN CONCLUSIONS Our findings suggest that EVs harboured viral components.',
             'autores' => ['Ana Souza'],
             'marcador_inicio_corpo' => 'Since 2003, coronaviruses have been the cause',
@@ -138,5 +276,63 @@ class MontarArtigoLiteralDoPdfExtrasTest extends TestCase
         $this->assertStringNotContainsString('Financial support', $textoCorpo);
         $this->assertStringContainsString('More body text after sidebar', $textoCorpo);
         $this->assertNotEmpty($resultado['referencias']);
+    }
+
+    public function test_nao_corta_artigo_em_palavra_references_minuscula(): void
+    {
+        $texto = "Titulo Exato Do Artigo\nAna Souza\n"
+            ."Abstract: Resumo literal do artigo para fidelidade completa ao original.\n"
+            .'INTRODUCTION The sequences were aligned with published references from GenBank.'
+            .str_repeat(' Continuacao fiel do texto do autor.', 20)
+            ."\nIn conclusion, the findings remain relevant for surveillance programs.\n"
+            ."ACKNOWLEDGEMENTS\nTo the referees for valuable comments.\n"
+            ."AUTHORS' CONTRIBUTION\nJC wrote the manuscript.\n"
+            ."REFERENCES\n1. Autor A. Titulo. 2020.\n2. Autor B. Outro. 2021.";
+
+        $resultado = (new MontarArtigoLiteralDoPdf)->montar($texto, [
+            'titulo' => 'Titulo Exato Do Artigo',
+            'resumo' => 'Resumo literal do artigo para fidelidade completa ao original.',
+            'autores' => ['Ana Souza'],
+            'marcador_inicio_corpo' => 'INTRODUCTION The sequences were aligned',
+            'marcador_inicio_referencias' => 'references',
+        ]);
+
+        $corpo = html_entity_decode(strip_tags($resultado['conteudo_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $this->assertStringContainsString('In conclusion, the findings remain relevant', $corpo);
+        $this->assertStringContainsString('ACKNOWLEDGEMENTS', $corpo);
+        $this->assertStringContainsString("AUTHORS' CONTRIBUTION", $corpo);
+        $this->assertStringNotContainsString('Autor A. Titulo. 2020.', $corpo);
+        $this->assertSame('REFERENCES', $resultado['marcador_inicio_referencias']);
+        $this->assertSame(['Autor A. Titulo. 2020.', 'Autor B. Outro. 2021.'], $resultado['referencias']);
+    }
+
+    public function test_mantem_somente_linhas_de_endereco_literais_e_contiguas(): void
+    {
+        $texto = "Titulo Exato Do Artigo\nAna Souza\n"
+            ."1 Fundação Alpha, Departamento de Virologia, Recife, PE, Brasil\n"
+            ."Texto intercalado de coluna sobre autores e DOI 10.1590/0074-02760190000.\n"
+            ."3 Universidade Beta, Instituto de Veterinária, Seropédica, RJ, Brasil\n"
+            ."Abstract: Resumo literal do artigo para fidelidade completa ao original.\n"
+            .'INTRODUCTION corpo do artigo comeca aqui e segue fiel ao texto do autor.'
+            .str_repeat(' Continuacao fiel do texto.', 20)
+            ."\nREFERENCES\n1. Autor A. Titulo. 2020.";
+
+        $resultado = (new MontarArtigoLiteralDoPdf)->montar($texto, [
+            'titulo' => 'Titulo Exato Do Artigo',
+            'doi' => '10.1590/0074-02760190000',
+            'resumo' => 'Resumo literal do artigo para fidelidade completa ao original.',
+            'autores' => ['Ana Souza'],
+            'endereco_instituicoes' => "1 Fundação Alpha, Departamento de Virologia, Recife, PE, Brasil\n"
+                .'3 Universidade Beta, Instituto de Veterinária, Seropédica, RJ, Brasil',
+            'marcador_inicio_corpo' => 'INTRODUCTION corpo do artigo comeca aqui',
+            'marcador_inicio_referencias' => 'REFERENCES',
+        ]);
+
+        $this->assertSame(
+            '1 Fundação Alpha, Departamento de Virologia, Recife, PE, Brasil',
+            $resultado['endereco_instituicoes'],
+        );
+        $this->assertStringContainsString('INTRODUCTION corpo do artigo comeca aqui', $resultado['conteudo_html']);
+        $this->assertSame('REFERENCES', $resultado['marcador_inicio_referencias']);
     }
 }

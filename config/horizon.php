@@ -205,9 +205,10 @@ return [
             'maxProcesses' => 1,
             'maxTime' => 0,
             'maxJobs' => 0,
-            'memory' => 128,
-            'tries' => 1,
-            'timeout' => 60,
+            'memory' => 1024,
+            'tries' => 3,
+            // 0 = sem limite de tempo (PDFs pesados + várias chamadas Gemini).
+            'timeout' => 0,
             'nice' => 0,
         ],
     ],

@@ -24,9 +24,12 @@ class PreferirConteudoHtmlOriginal
         $resumoHtml = trim((string) ($extracaoHtml['resumo'] ?? ''));
         if ($resumoHtml !== '' && $this->trechoExisteNoPdf($resumoHtml, $textoPdf)) {
             $resumoPdf = trim((string) ($mesclado['resumo'] ?? ''));
-            // Portal pode enriquecer o resumo com HTML; o corpo do artigo continua sendo o do PDF.
-            if ($resumoPdf === '' || str_contains($resumoHtml, '<')) {
-                $mesclado['resumo'] = $resumoHtml;
+            // Abstract estruturado já polido do PDF (BACKGROUND/OBJECTIVE/…) tem prioridade:
+            // o HTML do portal injeta <h2>Abstract</h2> e Key words duplicadas.
+            if ($this->resumoEstruturadoJaPolido($resumoPdf)) {
+                // mantém o do PDF
+            } elseif ($resumoPdf === '' || str_contains($resumoHtml, '<')) {
+                $mesclado['resumo'] = $this->sanitizarResumoDoPortal($resumoHtml);
             }
         }
 
@@ -87,6 +90,26 @@ class PreferirConteudoHtmlOriginal
         }
 
         return mb_strlen($candidatoPlano) > mb_strlen($atualPlano) + 20;
+    }
+
+    private function resumoEstruturadoJaPolido(string $resumo): bool
+    {
+        if ($resumo === '' || ! str_contains($resumo, '<p>')) {
+            return false;
+        }
+
+        return substr_count(strtolower($resumo), '<p>') >= 3
+            && preg_match('/\bBACKGROUND\b/u', $resumo) === 1
+            && preg_match('/\b(OBJECTIVES?|METHODS|FINDINGS|CONCLUSIONS?)\b/u', $resumo) === 1;
+    }
+
+    private function sanitizarResumoDoPortal(string $resumoHtml): string
+    {
+        // Remove rótulo Abstract e bloco Key words (já exibidos à parte na página).
+        $resumoHtml = preg_replace('/<h[1-6]\b[^>]*>\s*(?:<[^>]+>\s*)*Abstract(?:\s*<\/[^>]+>)*\s*<\/h[1-6]>/iu', '', $resumoHtml) ?? $resumoHtml;
+        $resumoHtml = preg_replace('/<p\b[^>]*>\s*(?:<[^>]+>\s*)*Key words?:.*?<\/p>/isu', '', $resumoHtml) ?? $resumoHtml;
+
+        return trim($resumoHtml);
     }
 
     private function trechoExisteNoPdf(string $trecho, string $textoPdf): bool

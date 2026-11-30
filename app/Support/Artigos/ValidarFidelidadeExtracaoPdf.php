@@ -40,15 +40,28 @@ class ValidarFidelidadeExtracaoPdf
         }
 
         $doi = trim((string) ($extracao['doi'] ?? ''));
+        $fonteSemEspacos = preg_replace('/\s+/u', '', $fonte) ?? $fonte;
+
+        // DOI Memórias no PDF é obrigatório na extração (não pode “sumir”).
+        if ($doi === '' && preg_match('/10\.1590\/[0-9][0-9.\-]*[0-9]/u', $fonteSemEspacos) === 1) {
+            throw new RuntimeException('Campo obrigatório ausente na extração: doi (presente no PDF).');
+        }
+
         if ($doi !== '') {
             $doiNormalizado = preg_replace('/\s+/u', '', mb_strtolower($doi)) ?? mb_strtolower($doi);
-            $fonteSemEspacos = preg_replace('/\s+/u', '', $fonte) ?? $fonte;
 
             if ($doiNormalizado === '' || ! str_contains($fonteSemEspacos, $doiNormalizado)) {
                 throw new RuntimeException(
                     'Fidelidade violada: o campo doi não aparece literalmente no PDF. A IA não pode reescrever o texto do autor.'
                 );
             }
+        }
+
+        $titulo = trim((string) ($extracao['titulo'] ?? ''));
+        if ($titulo !== '' && preg_match('/\b\d{1,2}\s*[\/+]/u', $titulo) === 1) {
+            throw new RuntimeException(
+                'Fidelidade violada: o título mistura marcadores de autores (ex.: 1/+).'
+            );
         }
 
         foreach (['autores', 'palavras_chave', 'areas_tematicas'] as $lista) {
@@ -143,7 +156,9 @@ class ValidarFidelidadeExtracaoPdf
     {
         $texto = (new SanitizarTextoUtf8)->sanitizar($texto);
         $texto = html_entity_decode($texto, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $texto = strip_tags($texto);
+        // Não usar strip_tags(): textos de PDF com "<20" / "<0.05" (tabelas) são
+        // tratados como tag HTML aberta e o restante do documento some da busca.
+        $texto = preg_replace('/<\/?[a-zA-Z][a-zA-Z0-9]*(?:\s[^>]*)?>/u', ' ', $texto) ?? $texto;
         $texto = str_replace(["\u{00AD}", "\u{200B}", "\u{FEFF}"], '', $texto);
 
         $chars = preg_split('//u', $texto, -1, PREG_SPLIT_NO_EMPTY) ?: [];

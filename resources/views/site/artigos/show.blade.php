@@ -7,6 +7,7 @@
     $descricaoMeta = $artigo->seo_descricao ?: ($resumoTextoPlano !== '' ? $resumoTextoPlano : null);
     $conteudoComCitacoes = app(\App\Support\Artigos\VinculaCitacoesNoConteudo::class)((string) $artigo->conteudo);
     $normalizarReferencia = app(\App\Support\Artigos\NormalizarTextoReferencia::class);
+    $tituloReferencias = $artigo->tituloSecaoReferencias();
     $referenciasPainel = $artigo->referencias
         ->values()
         ->map(function ($referencia, int $indice) use ($normalizarReferencia): array {
@@ -135,6 +136,15 @@
                     </div>
                 @endif
 
+                @if ($artigo->palavrasChave->isNotEmpty())
+                    <div class="mt-8 border-t border-ink/10 pt-6 font-display text-ink-muted">
+                        <p class="text-sm leading-relaxed">
+                            <span class="font-semibold text-ink">{{ __('Key words') }}:</span>
+                            {{ $artigo->palavrasChave->pluck('nome')->join(' - ') }}
+                        </p>
+                    </div>
+                @endif
+
                 @if (filled($artigo->autor_correspondente))
                     <div class="mt-10 border-t border-ink/10 pt-8 text-ink-muted">
                         <div>
@@ -181,19 +191,9 @@
                     </div>
                 @endif
 
-                @if ($artigo->palavrasChave->isNotEmpty())
-                    <div class="mt-6 flex flex-wrap gap-2">
-                        @foreach ($artigo->palavrasChave as $palavraChave)
-                            <span class="bg-ink/5 px-2.5 py-1 text-xs font-medium text-ink-muted">
-                                {{ $palavraChave->nome }}
-                            </span>
-                        @endforeach
-                    </div>
-                @endif
-
                 @if ($artigo->referencias->isNotEmpty())
                     <section class="mt-14 border-t border-ink/10 pt-10">
-                        <h2 class="font-display text-2xl font-semibold text-ink">{{ __('Referências') }}</h2>
+                        <h2 class="font-display text-2xl font-semibold tracking-wide text-ink">{{ $tituloReferencias }}</h2>
                         <ol class="mt-5 list-decimal space-y-3 pl-5 text-sm leading-relaxed text-ink-muted">
                             @foreach ($artigo->referencias as $referencia)
                                 <li id="referencia-{{ $loop->iteration }}">{{ $normalizarReferencia->normalizar((string) $referencia->texto) }}</li>
@@ -207,7 +207,7 @@
 
     {{-- Fora do wrapper do artigo: HTML importado pode quebrar o DOM e expulsar o aside. --}}
     @if ($artigo->referencias->isNotEmpty())
-        <x-site.painel-referencias />
+        <x-site.painel-referencias :titulo="$tituloReferencias" />
     @endif
 
     @if ($relacionados->isNotEmpty())

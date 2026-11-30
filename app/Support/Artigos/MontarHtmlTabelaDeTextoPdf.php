@@ -149,15 +149,51 @@ class MontarHtmlTabelaDeTextoPdf
             return true;
         }
 
-        if (preg_match('/^\*+\s*fossil/iu', $linha) === 1) {
+        if (preg_match('/^\*+\s*:?\s*fossil/iu', $linha) === 1) {
             return true;
         }
 
-        if (preg_match('/^\*+\s*revalidated/iu', $linha) === 1) {
+        if (preg_match('/^\*+\s*:?\s*revalidated/iu', $linha) === 1) {
+            return true;
+        }
+
+        if (preg_match('/^:?\s*fossil species/iu', $linha) === 1) {
+            return true;
+        }
+
+        if (preg_match('/^:?\s*revalidated after/iu', $linha) === 1) {
+            return true;
+        }
+
+        if (preg_match('/fossil species.*revalidated/iu', $linha) === 1) {
             return true;
         }
 
         return false;
+    }
+
+    private function pareceNotaRodapeTabela(string $token): bool
+    {
+        $token = trim($token);
+
+        if ($token === '') {
+            return false;
+        }
+
+        // "*" / "**" soltos só no fim da página (notas), não o "*" colado ao nome da espécie.
+        if (preg_match('/^\*+$/u', $token) === 1) {
+            return true;
+        }
+
+        if (preg_match('/^:?\s*fossil\b/iu', $token) === 1) {
+            return true;
+        }
+
+        if (preg_match('/^:?\s*revalidated\b/iu', $token) === 1) {
+            return true;
+        }
+
+        return preg_match('/fossil species.*revalidated/iu', $token) === 1;
     }
 
     /**
@@ -214,14 +250,17 @@ class MontarHtmlTabelaDeTextoPdf
                 continue;
             }
 
-            if ($this->pareceDna($token)) {
+            if ($this->pareceCabecalhoTabela($token)) {
+                $i++;
+
+                continue;
+            }
+
+            if ($this->pareceDnaMarcador($token)) {
                 if ($linhas !== []) {
                     $ultimo = array_key_last($linhas);
-                    if (trim($linhas[$ultimo]['DNA sequence']) === '') {
-                        $linhas[$ultimo]['DNA sequence'] = $token;
-                    } elseif (! str_contains($linhas[$ultimo]['DNA sequence'], $token)) {
-                        $linhas[$ultimo]['DNA sequence'] = trim($linhas[$ultimo]['DNA sequence'].' '.$token);
-                    }
+                    $atual = trim($linhas[$ultimo]['DNA sequence']);
+                    $linhas[$ultimo]['DNA sequence'] = $this->juntarDna($atual, $token);
                 }
                 $i++;
 
@@ -267,7 +306,7 @@ class MontarHtmlTabelaDeTextoPdf
                 if ($this->pareceGenusConhecido($dados[$i]) || $this->pareceEpithetSpecies($dados[$i])) {
                     break;
                 }
-                if ($this->pareceDna($dados[$i])) {
+                if ($this->pareceDnaMarcador($dados[$i]) || $this->pareceCabecalhoTabela($dados[$i])) {
                     break;
                 }
                 $authorParts[] = $dados[$i];
@@ -285,6 +324,9 @@ class MontarHtmlTabelaDeTextoPdf
             $rest = [];
             while ($i < $total) {
                 if ($this->pareceGenusConhecido($dados[$i]) || $this->pareceEpithetSpecies($dados[$i])) {
+                    break;
+                }
+                if ($this->pareceCabecalhoTabela($dados[$i])) {
                     break;
                 }
                 $rest[] = $dados[$i];
@@ -319,32 +361,43 @@ class MontarHtmlTabelaDeTextoPdf
      */
     private function repartirCamposFinais(array $rest): array
     {
+        while ($rest !== [] && $this->pareceNotaRodapeTabela($rest[array_key_last($rest)])) {
+            array_pop($rest);
+        }
+
+        // 1) DNA: só marcadores (nunca "-" sozinho — "-" vazio é Ecotope ou DNA placeholder).
         $dnaParts = [];
         while ($rest !== []) {
             $last = $rest[array_key_last($rest)];
-            if ($this->pareceDna($last) || ($last === '-' && $dnaParts === [])) {
-                array_unshift($dnaParts, (string) array_pop($rest));
-
-                continue;
+            if (! $this->pareceDnaMarcador($last)) {
+                break;
             }
-            break;
+            array_unshift($dnaParts, (string) array_pop($rest));
         }
-        $dna = trim(implode(' ', $dnaParts));
 
+        // Sem marcadores, o "-" final da linha é o placeholder da coluna DNA
+        // (ex.: Ambar / -  ou  Under rocks / -  ou  - / -).
+        if ($dnaParts === [] && $rest !== [] && $rest[array_key_last($rest)] === '-' && count($rest) >= 2) {
+            array_pop($rest);
+            $dnaParts[] = '-';
+        }
+
+        $dna = $this->normalizarDna(implode(' ', $dnaParts));
+
+        // 2) Ecotope: texto multilinha ou "-".
         $ecotopeParts = [];
-        while ($rest !== []) {
-            $last = $rest[array_key_last($rest)];
-            if ($this->pareceEcotopeToken($last) || $this->pareceContinuacaoEcotope($last)) {
-                array_unshift($ecotopeParts, (string) array_pop($rest));
+        if ($rest !== [] && $rest[array_key_last($rest)] === '-') {
+            $ecotopeParts[] = (string) array_pop($rest);
+        } else {
+            while ($rest !== []) {
+                $last = $rest[array_key_last($rest)];
+                if ($this->pareceEcotopeToken($last) || $this->pareceContinuacaoEcotope($last) || $this->pareceTrechoEcotope($last)) {
+                    array_unshift($ecotopeParts, (string) array_pop($rest));
 
-                continue;
+                    continue;
+                }
+                break;
             }
-            if (preg_match('/\b(altitude|desert|area|cave|rocks?|tree|dwellings?|ambar|amber|reserve|palm|coastal|formation)\b/iu', $last) === 1) {
-                array_unshift($ecotopeParts, (string) array_pop($rest));
-
-                continue;
-            }
-            break;
         }
         $ecotope = trim(implode(' ', $ecotopeParts));
 
@@ -365,10 +418,9 @@ class MontarHtmlTabelaDeTextoPdf
             $distribution = (string) array_shift($rest);
             while ($rest !== [] && ! $this->pareceInicioColecao($rest[0])) {
                 $proximo = $rest[0];
-                if ($this->pareceEcotopeToken($proximo) || $this->pareceDna($proximo)) {
+                if ($this->pareceEcotopeToken($proximo) || $this->pareceDnaMarcador($proximo) || $this->pareceTrechoEcotope($proximo)) {
                     break;
                 }
-                // Continuação geográfica curta (ex.: segunda linha de país/província).
                 if (preg_match('/^[A-Z(]/u', $proximo) === 1 && ! $this->pareceInicioColecao($proximo) && mb_strlen($distribution) < 120) {
                     $distribution .= ' '.array_shift($rest);
 
@@ -379,8 +431,81 @@ class MontarHtmlTabelaDeTextoPdf
         }
 
         $collection = trim(implode(' ', $rest));
+        $collection = $this->limparColecao($collection, $ecotope, $dna);
 
         return [$locality, trim($distribution), $collection, $ecotope, $dna];
+    }
+
+    private function limparColecao(string $collection, string &$ecotope, string &$dna): string
+    {
+        // PDF às vezes cola ecotope/DNA na mesma linha da collection.
+        if (preg_match(
+            '/^(.*?)\s+((?:Under rocks|Rock crevices|Rock outcrops|Stone walls|Domiciliary ecotopes|Near a cave|Hollow tree|High altitude|Coastal desert|Coastal area|Rocks|Cave|Amber|Ambar|Fallen trunks\b.*))$/iu',
+            $collection,
+            $m,
+        ) === 1) {
+            $collection = trim($m[1]);
+            if ($ecotope === '' || $ecotope === '-') {
+                $ecotope = trim($m[2]);
+            }
+        }
+
+        if (preg_match('/^(.*?)\s+-\s+((?:18S|28S|16S|Cytb|COI|COII|ITS-?[12])(?:(?:\s*,\s*|\s+)(?:18S|28S|16S|Cytb|COI|COII|ITS-?[12]))*)$/iu', $collection, $m) === 1) {
+            $collection = trim($m[1]);
+            if ($ecotope === '') {
+                $ecotope = '-';
+            }
+            $dna = $this->juntarDna($dna, trim($m[2]));
+        } elseif (preg_match('/^(.*?)\s+((?:18S|28S|16S|Cytb|COI|COII|ITS-?[12])(?:(?:\s*,\s*|\s+)(?:18S|28S|16S|Cytb|COI|COII|ITS-?[12]))*)$/iu', $collection, $m) === 1) {
+            $collection = trim($m[1]);
+            $dna = $this->juntarDna($dna, trim($m[2]));
+        }
+
+        if (preg_match('/^(.*?)\s+(\d+\s*-\s*\d+\s*m\s*altitude)$/iu', $collection, $m) === 1) {
+            $collection = trim($m[1]);
+            if ($ecotope === '' || $ecotope === '-') {
+                $ecotope = trim(preg_replace('/\s+/u', '', $m[2]) ?? $m[2]);
+            }
+        }
+
+        return trim($collection);
+    }
+
+    private function juntarDna(string $atual, string $extra): string
+    {
+        $extra = trim($extra, " \t,");
+        if ($extra === '') {
+            return $atual;
+        }
+
+        if ($atual === '' || $atual === '-') {
+            return $extra;
+        }
+
+        if (str_contains($atual, $extra)) {
+            return $atual;
+        }
+
+        $sep = str_ends_with($atual, ',') ? ' ' : ', ';
+
+        return $this->normalizarDna($atual.$sep.$extra);
+    }
+
+    private function normalizarDna(string $dna): string
+    {
+        $dna = trim($dna);
+        $dna = preg_replace('/\s*,\s*/u', ', ', $dna) ?? $dna;
+        $dna = preg_replace('/,\s*,+/u', ', ', $dna) ?? $dna;
+        $dna = preg_replace('/\s+/u', ' ', $dna) ?? $dna;
+
+        // "Cytb, ITS-1 ITS-2" / "ITS-2 Cytb" → lista com vírgulas.
+        $dna = preg_replace(
+            '/\b(18S|28S|16S|Cytb|COI|COII|ITS-?[12])\s+(?=(?:18S|28S|16S|Cytb|COI|COII|ITS-?[12])\b)/iu',
+            '$1, ',
+            $dna,
+        ) ?? $dna;
+
+        return trim($dna, " \t,");
     }
 
     private function pareceGenusConhecido(string $token): bool
@@ -396,15 +521,16 @@ class MontarHtmlTabelaDeTextoPdf
 
     private function pareceEpithetSpecies(string $token): bool
     {
-        if ($this->pareceDna($token) || $this->pareceAno($token)) {
+        if ($this->pareceDnaMarcador($token) || $this->pareceAno($token)) {
             return false;
         }
 
-        if (preg_match('/^(and|or|of|the|in|near|from|with|under|at|on)$/iu', $token) === 1) {
+        if (preg_match('/^(and|or|of|the|in|near|from|with|under|at|on|et|al|al\.)$/iu', $token) === 1) {
             return false;
         }
 
-        return preg_match('/^[a-z][a-z\-]*\**$/u', $token) === 1;
+        // Epítetos reais têm ≥ 4 letras (evita "et", "sp").
+        return preg_match('/^[a-z][a-z\-]{3,}\**$/u', $token) === 1;
     }
 
     private function pareceSegundoEpithet(string $token, string $seguinte): bool
@@ -427,20 +553,38 @@ class MontarHtmlTabelaDeTextoPdf
         return preg_match('/^(18|19|20)\d{2}$/u', $token) === 1;
     }
 
-    private function pareceDna(string $token): bool
+    private function pareceCabecalhoTabela(string $token): bool
     {
-        $token = trim($token);
+        return preg_match(
+            '/^(Genus|Species|Author|Year|Type locality|Distribution|Collection(?:\s*\(Type\))?|Ecotope|DNA sequence)$/iu',
+            trim($token),
+        ) === 1;
+    }
 
-        if ($token === '') {
+    /**
+     * Marcadores moleculares — nunca "-" sozinho (isso é placeholder de Ecotope/DNA).
+     */
+    private function pareceDnaMarcador(string $token): bool
+    {
+        $token = trim($token, " \t,");
+
+        if ($token === '' || $token === '-') {
             return false;
         }
 
-        // Marcadores isolados ou listas: "Cytb", "Cytb, 28S", "28S, 16S, 18S", "ITS-2 Cytb"
-        return preg_match(
-            '/^(?:-|(?:18S|28S|16S|Cytb|COI|COII|ITS-?[12])(?:\s*,\s*(?:18S|28S|16S|Cytb|COI|COII|ITS-?[12]))*)$/iu',
-            $token,
-        ) === 1
-            || preg_match('/^(?:18S|28S|16S|Cytb|COI|COII|ITS-?[12])(?:\s+(?:18S|28S|16S|Cytb|COI|COII|ITS-?[12]))+$/iu', $token) === 1;
+        $partes = preg_split('/\s*,\s*|\s+/u', $token) ?: [];
+
+        if ($partes === []) {
+            return false;
+        }
+
+        foreach ($partes as $parte) {
+            if (preg_match('/^(?:18S|28S|16S|Cytb|COI|COII|ITS-?[12])$/iu', $parte) !== 1) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function pareceEcotopeToken(string $token): bool
@@ -452,7 +596,8 @@ class MontarHtmlTabelaDeTextoPdf
         $curtos = [
             'Dwellings', 'Hollow tree', 'High altitude', 'Near a cave', 'Rock formation',
             'Amber', 'Ambar', 'Palm tree', 'Coastal desert', 'Coastal area', 'Rocks',
-            'Under rocks', 'Rock outcrops', 'Domiciliary ecotopes',
+            'Under rocks', 'Rock outcrops', 'Rock crevices', 'Domiciliary ecotopes',
+            'Stone walls', 'Cave',
         ];
 
         foreach ($curtos as $eco) {
@@ -461,7 +606,23 @@ class MontarHtmlTabelaDeTextoPdf
             }
         }
 
+        if (preg_match('/^\d+\s*-\s*\d+\s*m\s*altitude$/iu', $token) === 1) {
+            return true;
+        }
+
         return preg_match('/^(Attalea|Oenocarpus|Maximilian|Orbignya|Mauritia)\b/iu', $token) === 1;
+    }
+
+    private function pareceTrechoEcotope(string $token): bool
+    {
+        if ($token === '-' || $this->pareceDnaMarcador($token) || $this->pareceInicioColecao($token)) {
+            return false;
+        }
+
+        return preg_match(
+            '/\b(fallen trunks?|tree holes?|bromeliads?|palm trees?|opossum|cacti|domiciliary|ecotopes?|crevices?|outcrops?|stone walls?|under rocks?|altitude|desert|cave|rocks?|dwellings?|ambar|amber|reserve|coastal|formation|hollow)\b/iu',
+            $token,
+        ) === 1;
     }
 
     private function pareceContinuacaoEcotope(string $token): bool
@@ -471,6 +632,7 @@ class MontarHtmlTabelaDeTextoPdf
         }
 
         return $this->pareceEcotopeToken($token)
+            || $this->pareceTrechoEcotope($token)
             || preg_match('/^(butyracea|bataua|speciosa|regia|phalerata|bacaba)\b/iu', $token) === 1;
     }
 

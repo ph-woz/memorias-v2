@@ -48,6 +48,9 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
     Route::get('artigos/importacoes/{importacao}/status', [ArtigoController::class, 'statusImportacao'])
         ->name('artigos.importacoes.status');
 
+    Route::post('artigos/importacoes/{importacao}/cancelar', [ArtigoController::class, 'cancelarImportacao'])
+        ->name('artigos.importacoes.cancelar');
+
     Route::resource('artigos', ArtigoController::class)
         ->parameters(['artigos' => 'artigo'])
         ->names('artigos')

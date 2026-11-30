@@ -34,6 +34,7 @@ class Artigo extends Model
         'foto',
         'resumo',
         'conteudo',
+        'titulo_referencias',
         'endereco_instituicoes',
         'autor_correspondente',
         'seo_titulo',
@@ -89,6 +90,53 @@ class Artigo extends Model
     public function referencias(): HasMany
     {
         return $this->hasMany(ArtigoReferencia::class)->orderBy('ordem');
+    }
+
+    /**
+     * Título da seção de referências como no PDF (ex.: REFERENCES), sem traduzir pela UI.
+     */
+    public function tituloSecaoReferencias(): string
+    {
+        $salvo = trim((string) ($this->titulo_referencias ?? ''));
+
+        if ($salvo !== '') {
+            return self::normalizarTituloReferenciasDoPdf($salvo);
+        }
+
+        return $this->inferirTituloReferenciasDoConteudo() ?? __('Referências');
+    }
+
+    public static function normalizarTituloReferenciasDoPdf(string $marcador): string
+    {
+        $titulo = trim(preg_replace('/\s+/u', ' ', $marcador) ?? $marcador);
+        $titulo = rtrim($titulo, " \t.:;-");
+
+        if (preg_match('/^(REFERENCES?|REFER[EÊ]NCIAS?|BIBLIOGRAPHY|BIBLIOGRAFIA)\b/iu', $titulo, $m) === 1) {
+            $titulo = $m[1];
+        }
+
+        return match (true) {
+            preg_match('/^REFERENCES?$/iu', $titulo) === 1 => 'REFERENCES',
+            preg_match('/^REFER[EÊ]NCIAS?$/iu', $titulo) === 1 => 'REFERÊNCIAS',
+            preg_match('/^BIBLIOGRAPHY$/iu', $titulo) === 1 => 'BIBLIOGRAPHY',
+            preg_match('/^BIBLIOGRAFIA$/iu', $titulo) === 1 => 'BIBLIOGRAFIA',
+            default => $titulo !== '' ? $titulo : 'REFERENCES',
+        };
+    }
+
+    private function inferirTituloReferenciasDoConteudo(): ?string
+    {
+        $conteudo = (string) $this->conteudo;
+
+        if (preg_match('/\bACKNOWLEDGEMENTS?\b|\bAUTHORS?[\'’]\s*CONTRIBUTIONS?\b|\bIn conclusion\b/u', $conteudo) === 1) {
+            return 'REFERENCES';
+        }
+
+        if (preg_match('/\bAGRADECIMENTOS\b|\bCONTRIBUI[CÇ][AÃ]O DOS AUTORES\b|\bEm conclus[aã]o\b/iu', $conteudo) === 1) {
+            return 'REFERÊNCIAS';
+        }
+
+        return null;
     }
 
     public function documentos(): HasMany

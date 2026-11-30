@@ -21,6 +21,21 @@ class SanitizarTextoUtf8Test extends TestCase
         $this->assertStringContainsString('corresponding author', $norm);
     }
 
+    public function test_normalizacao_nao_trunca_apos_menor_que_em_tabelas(): void
+    {
+        $texto = "Titulo\nResultados da tabela com valores <20 e <0.05 em varias linhas.\n"
+            ."In conclusion, the findings remain relevant for surveillance.\n"
+            ."AUTHORS' CONTRIBUTION\nJC wrote the manuscript.\n"
+            ."REFERENCES\n1. Autor A. Titulo. 2020.";
+
+        $norm = (new ValidarFidelidadeExtracaoPdf)->normalizarParaBusca($texto);
+
+        $this->assertStringContainsString('<20', $texto);
+        $this->assertStringContainsString('references', $norm);
+        $this->assertStringContainsString('in conclusion', $norm);
+        $this->assertStringContainsString("authors' contribution", $norm);
+    }
+
     public function test_heuristica_extrai_correspondente_moderno_sem_financial_support(): void
     {
         $texto = <<<'TXT'

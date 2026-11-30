@@ -20,8 +20,11 @@ class RefinarMetadadosExtracaoPdf
     {
         $tituloHeuristico = $this->extrairTituloDoLayout($textoPdf);
         $tituloIa = trim((string) ($metadados['titulo'] ?? ''));
+        $tituloIaRuim = $tituloIa === ''
+            || $this->tituloPareceCabecalho($tituloIa)
+            || $this->tituloIncluiAutores($tituloIa);
 
-        if ($tituloHeuristico !== null && ($tituloIa === '' || $this->tituloPareceCabecalho($tituloIa))) {
+        if ($tituloHeuristico !== null && $tituloIaRuim) {
             $metadados['titulo'] = $tituloHeuristico;
         } elseif ($tituloIa !== '' && $this->tituloPareceCabecalho($tituloIa)) {
             $limpo = $this->limparCabecalhoDoTitulo($tituloIa);
@@ -78,34 +81,47 @@ class RefinarMetadadosExtracaoPdf
     private function extrairTituloDoLayout(string $textoPdf): ?string
     {
         $inicio = mb_substr($textoPdf, 0, 3500);
+        $fimAutores = '(?=\n\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\n]{2,90}\n\s*(?:\d{1,2}|[\/+])(?:\s|\n|$))';
 
         if (preg_match(
-            '/\b(?:REVIEW|ORIGINAL ARTICLE|ARTICLE|RESEARCH ARTICLE|EDITORIAL)\b\s+(.+?)(?=\n\s*[A-Z][a-z]+ [A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\n]{0,80}\n)/su',
+            '/\b(?:REVIEW|ORIGINAL ARTICLE|ARTICLE|RESEARCH ARTICLE|EDITORIAL)\b\s+(.+?)'.$fimAutores.'/su',
             $inicio,
             $m,
         ) === 1) {
             $titulo = $this->compactarLinhas($m[1]);
 
-            if (mb_strlen($titulo) >= 20 && ! $this->tituloPareceCabecalho($titulo)) {
+            if (mb_strlen($titulo) >= 20 && ! $this->tituloPareceCabecalho($titulo) && ! $this->tituloIncluiAutores($titulo)) {
                 return $titulo;
             }
         }
 
         // Fallback: linha(s) após cabeçalho Mem Inst..., antes do primeiro autor.
         if (preg_match(
-            '/memorias\.ioc[^\n]*\n(?:REVIEW|ORIGINAL ARTICLE|ARTICLE)?\s*(.+?)(?=\n\s*[A-Z][a-z]+ [A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+)/su',
+            '/memorias\.ioc[^\n]*\n(?:REVIEW|ORIGINAL ARTICLE|ARTICLE)?\s*(.+?)'.$fimAutores.'/su',
             $inicio,
             $m,
         ) === 1) {
             $titulo = $this->compactarLinhas($m[1]);
             $titulo = preg_replace('/^(REVIEW|ORIGINAL ARTICLE|ARTICLE)\b\s*/iu', '', $titulo) ?? $titulo;
 
-            if (mb_strlen($titulo) >= 20) {
+            if (mb_strlen($titulo) >= 20 && ! $this->tituloIncluiAutores($titulo)) {
                 return trim($titulo);
             }
         }
 
         return null;
+    }
+
+    private function tituloIncluiAutores(string $titulo): bool
+    {
+        if (preg_match('/\b\d{1,2}\s*[\/+]/u', $titulo) === 1) {
+            return true;
+        }
+
+        return preg_match(
+            '/[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+(?:\s+(?:de|da|do|das|dos|del|di|e|y|van|von)?\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+){1,4}\s+\d{1,2}\b/u',
+            $titulo,
+        ) === 1;
     }
 
     private function limparResumo(string $resumo): string

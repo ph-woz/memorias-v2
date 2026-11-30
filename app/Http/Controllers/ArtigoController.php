@@ -257,23 +257,61 @@ class ArtigoController extends Controller
 
         $importacao->load(['artigo:id,titulo,slug']);
 
+        $etapa = $importacao->etapa
+            ?? match ($importacao->status) {
+                StatusImportacaoArtigo::Pendente => 'Na fila...',
+                StatusImportacaoArtigo::Processando => 'Extraindo dados com IA...',
+                StatusImportacaoArtigo::Concluida => 'Concluída',
+                StatusImportacaoArtigo::Falhou => 'Falhou',
+                StatusImportacaoArtigo::Cancelada => 'Cancelada',
+            };
+
+        $avisoIa = str_contains((string) $etapa, 'IA indisponível')
+            ? __('A IA está indisponível (limite ou falha). A importação continua pelo layout do PDF.')
+            : null;
+
         return response()->json([
             'status' => $importacao->status->value,
             'label' => $importacao->status->label(),
             'progresso' => (int) $importacao->progresso,
-            'etapa' => $importacao->etapa
-                ?? match ($importacao->status) {
-                    StatusImportacaoArtigo::Pendente => 'Na fila...',
-                    StatusImportacaoArtigo::Processando => 'Extraindo dados com IA...',
-                    StatusImportacaoArtigo::Concluida => 'Concluída',
-                    StatusImportacaoArtigo::Falhou => 'Falhou',
-                },
+            'etapa' => $etapa,
+            'aviso' => $avisoIa,
             'erro' => $importacao->erro,
             'finalizada' => $importacao->status->estaFinalizada(),
             'artigo_id' => $importacao->artigo_id,
             'edit_url' => $importacao->artigo !== null
                 ? route('artigos.edit', $importacao->artigo)
                 : null,
+            'create_url' => route('artigos.create'),
+        ]);
+    }
+
+    public function cancelarImportacao(ArtigoImportacao $importacao): JsonResponse
+    {
+        $this->authorize('create', Artigo::class);
+
+        abort_unless($importacao->user_id === auth()->id(), 403);
+
+        if (! $importacao->status->podeSerCancelada()) {
+            return response()->json([
+                'status' => $importacao->status->value,
+                'finalizada' => $importacao->status->estaFinalizada(),
+                'mensagem' => __('Esta importação não pode mais ser cancelada.'),
+                'create_url' => route('artigos.create'),
+            ], 422);
+        }
+
+        $importacao->marcarComoCancelada();
+
+        return response()->json([
+            'status' => StatusImportacaoArtigo::Cancelada->value,
+            'label' => StatusImportacaoArtigo::Cancelada->label(),
+            'progresso' => (int) $importacao->progresso,
+            'etapa' => 'Cancelada',
+            'erro' => null,
+            'finalizada' => true,
+            'mensagem' => __('Importação cancelada.'),
+            'create_url' => route('artigos.create'),
         ]);
     }
 

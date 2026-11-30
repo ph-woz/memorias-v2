@@ -65,12 +65,13 @@ class FormatarTabelaPdfComGemini
 
     /**
      * @param  list<string>  $textosPaginasTabela
+     * @return array{html: string, usado_ia: bool}
      */
     public function montarComFallbackLocal(
         string $caminhoPdfPublico,
         array $textosPaginasTabela,
         string $model = 'gemini-2.5-pro',
-    ): string {
+    ): array {
         $reparar = new RepararEspacamentoLetrasDeTextoPdf;
 
         try {
@@ -78,7 +79,10 @@ class FormatarTabelaPdfComGemini
             $html = $reparar->repararHtmlTabela($html);
 
             if ($html !== '' && ! $this->tabelaPareceCorrompida($html)) {
-                return $html;
+                return [
+                    'html' => $html,
+                    'usado_ia' => true,
+                ];
             }
         } catch (Throwable $exception) {
             Log::warning('Gemini não montou a TABLE I; usando parser local.', [
@@ -86,7 +90,10 @@ class FormatarTabelaPdfComGemini
             ]);
         }
 
-        return (new MontarHtmlTabelaDeTextoPdf)->dePaginas($textosPaginasTabela);
+        return [
+            'html' => (new MontarHtmlTabelaDeTextoPdf)->dePaginas($textosPaginasTabela),
+            'usado_ia' => false,
+        ];
     }
 
     public function tabelaPareceCorrompida(string $html): bool
@@ -138,8 +145,8 @@ class FormatarTabelaPdfComGemini
         $response = retry(
             times: 4,
             callback: function () use ($apiKey, $url, $partes): Response {
-                $response = Http::timeout(240)
-                    ->connectTimeout(15)
+                $response = Http::timeout(900)
+                    ->connectTimeout(30)
                     ->withQueryParameters(['key' => $apiKey])
                     ->acceptJson()
                     ->post($url, [

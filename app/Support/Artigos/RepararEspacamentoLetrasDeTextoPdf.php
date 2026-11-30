@@ -125,10 +125,16 @@ class RepararEspacamentoLetrasDeTextoPdf
         }
 
         // Trechos internos fragmentados (mantém o restante da linha).
+        // Só localidades/OCR curtos ("Jacu nd á") — nunca prosa ("is a sense stranded…").
         return preg_replace_callback(
             '/(?<!\p{L})(\p{L}+(?:\s+\p{L}+){1,8})(?!\p{L})/u',
             function (array $m): string {
                 $bloco = $m[1];
+                $letras = preg_replace('/\s+/u', '', $bloco) ?? $bloco;
+
+                if (mb_strlen($letras) > 18) {
+                    return $bloco;
+                }
 
                 return $this->nomeTemEspacamentoArtificial($bloco)
                     ? $this->juntarLetras($bloco)
@@ -207,9 +213,10 @@ class RepararEspacamentoLetrasDeTextoPdf
 
         $media = $comprimento / count($alfabeticos);
 
-        // Fragmentos de OCR: "Tole d o", "Jacu nd á", "Col i m a", "A r ica"
-        return $singles >= 1
-            || ($curtos >= 2 && count($alfabeticos) >= 3)
-            || ($media <= 2.6 && count($alfabeticos) >= 3);
+        // Fragmentos de OCR: "Tole d o", "Jacu nd á", "Col i m a", "A r ica".
+        // Evita colar prosa real ("is a sense", "It is a vector").
+        return ($singles >= 2 && $media <= 2.4)
+            || ($singles >= 1 && $curtos >= 2 && $media <= 2.5 && count($alfabeticos) <= 5)
+            || ($media <= 2.0 && count($alfabeticos) >= 3 && $curtos === count($alfabeticos));
     }
 }

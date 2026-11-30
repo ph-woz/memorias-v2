@@ -45,4 +45,13 @@ class ArtigoImportacaoFactory extends Factory
             'erro' => 'Falha de teste',
         ]);
     }
+
+    public function cancelada(): static
+    {
+        return $this->state(fn (): array => [
+            'status' => StatusImportacaoArtigo::Cancelada,
+            'etapa' => 'Cancelada',
+            'erro' => null,
+        ]);
+    }
 }

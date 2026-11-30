@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\StatusImportacaoArtigo;
+use App\Exceptions\ImportacaoArtigoCanceladaException;
 use Database\Factories\ArtigoImportacaoFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -47,6 +48,12 @@ class ArtigoImportacao extends Model
 
     public function marcarComoProcessando(): void
     {
+        $this->refresh();
+
+        if ($this->status->estaFinalizada()) {
+            return;
+        }
+
         $this->forceFill([
             'status' => StatusImportacaoArtigo::Processando,
             'progresso' => max(5, (int) $this->progresso),
@@ -57,6 +64,16 @@ class ArtigoImportacao extends Model
 
     public function atualizarProgresso(int $progresso, string $etapa): void
     {
+        $this->refresh();
+
+        if ($this->status === StatusImportacaoArtigo::Cancelada) {
+            throw new ImportacaoArtigoCanceladaException;
+        }
+
+        if ($this->status->estaFinalizada()) {
+            return;
+        }
+
         $this->forceFill([
             'status' => StatusImportacaoArtigo::Processando,
             'progresso' => max(0, min(99, $progresso)),
@@ -67,6 +84,12 @@ class ArtigoImportacao extends Model
 
     public function marcarComoConcluida(Artigo $artigo): void
     {
+        $this->refresh();
+
+        if ($this->status->estaFinalizada()) {
+            return;
+        }
+
         $this->forceFill([
             'status' => StatusImportacaoArtigo::Concluida,
             'artigo_id' => $artigo->id,
@@ -78,11 +101,36 @@ class ArtigoImportacao extends Model
 
     public function marcarComoFalhou(string $mensagem): void
     {
+        $this->refresh();
+
+        if ($this->status->estaFinalizada()) {
+            return;
+        }
+
         $this->forceFill([
             'status' => StatusImportacaoArtigo::Falhou,
             'etapa' => 'Falhou',
             'erro' => $mensagem,
         ])->save();
+    }
+
+    public function marcarComoCancelada(): bool
+    {
+        $this->refresh();
+
+        if (! $this->status->podeSerCancelada()) {
+            return false;
+        }
+
+        $this->forceFill([
+            'status' => StatusImportacaoArtigo::Cancelada,
+            'etapa' => 'Cancelada',
+            'erro' => null,
+        ])->save();
+
+        $this->excluirPdfTemporario();
+
+        return true;
     }
 
     public function excluirPdfTemporario(): void

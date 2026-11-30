@@ -130,6 +130,7 @@ TXT.str_repeat(' Continuacao fiel do texto do autor.', 25)."\nREFERENCES\n1. Len
         $artigo = Artigo::query()->firstOrFail();
 
         $this->assertSame(StatusImportacaoArtigo::Concluida, $importacao->status);
+        $this->assertStringContainsString('IA indisponível', (string) $importacao->etapa);
         $this->assertStringContainsString('Do the new triatomine species', $artigo->titulo);
         $this->assertSame('10.1590/0074-02760210015', $artigo->doi);
         $this->assertStringContainsString('Despite the great achievements', $artigo->conteudo);
@@ -140,6 +141,73 @@ TXT.str_repeat(' Continuacao fiel do texto do autor.', 25)."\nREFERENCES\n1. Len
         $this->assertGreaterThan(1, substr_count($artigo->conteudo, '<p'));
         $this->assertStringContainsString('<em>Triatoma infestans</em>', $artigo->conteudo);
         $this->assertStringContainsString('<sup>', $artigo->conteudo);
+    }
+
+    public function test_job_pula_gemini_quando_ai_gemini_enabled_false(): void
+    {
+        Storage::fake('public');
+
+        $usuario = User::factory()->create();
+        $caminho = 'artigos/documentos/'.fake()->uuid().'.pdf';
+        Storage::disk('public')->put($caminho, '%PDF-1.4');
+
+        $importacao = ArtigoImportacao::factory()->create([
+            'user_id' => $usuario->id,
+            'pdf_path' => $caminho,
+            'pdf_nome_original' => 'artigo.pdf',
+            'status' => StatusImportacaoArtigo::Pendente,
+        ]);
+
+        $textoPdf = <<<'TXT'
+Mem Inst Oswaldo Cruz, Rio de Janeiro, Vol. 116: e210015, 2021
+REVIEW
+Do the new triatomine species pose new challenges or strategies for monitoring Chagas disease? An overview from 1979-2021
+Jane Costa
+1
+/
++
+, Carolina Dale
+1
+, Cleber Galvão
+2
+1
+Fundação Oswaldo Cruz-Fiocruz, Instituto Oswaldo Cruz, Rio de Janeiro, RJ, Brasil
+2
+Institut de Recherche pour le Développement, Montpellier, France
+Chagas disease persists as one of the most important, and yet most neglected, diseases in the world, and several changes in its epidemiological aspects have been recorded since its discovery.
+Key words: American Trypanosomiasis - vectors - Triatominae subfamily
+doi: 10.1590/0074-02760210015
++ Corresponding author: jcosta@ioc.fiocruz.br
+Accepted 04 May 2021
+Despite the great achievements in controlling Chagas disease, also known as American Trypanosomiasis, major problems remain. (2) Vectors such as Triatoma infestans and Rhodnius prolixus continue to challenge control programs.
+TXT.str_repeat(' Continuacao fiel do texto do autor.', 25)."\nREFERENCES\n1. Lent H, Wygodzinsky P. Revision. 1979.";
+
+        $this->mock(ExtrairTextoPdf::class, function ($mock) use ($textoPdf): void {
+            $mock->shouldReceive('deCaminhoPublico')->once()->andReturn($textoPdf);
+        });
+
+        $gemini = Mockery::mock(ExtrairArtigoComGemini::class);
+        $gemini->shouldReceive('extrairMetadados')->never();
+        $this->app->instance(ExtrairArtigoComGemini::class, $gemini);
+
+        $this->mock(FormatarConteudoRicoComGemini::class, function ($mock): void {
+            $mock->shouldReceive('formatarComFallback')->never();
+        });
+
+        config([
+            'ai.default' => 'gemini',
+            'ai.gemini_enabled' => false,
+        ]);
+
+        $this->processarImportacao($importacao);
+
+        $importacao->refresh();
+        $artigo = Artigo::query()->firstOrFail();
+
+        $this->assertSame(StatusImportacaoArtigo::Concluida, $importacao->status);
+        $this->assertStringContainsString('IA indisponível', (string) $importacao->etapa);
+        $this->assertStringContainsString('Do the new triatomine species', $artigo->titulo);
+        $this->assertStringContainsString('Despite the great achievements', $artigo->conteudo);
     }
 
     public function test_job_cria_rascunho_com_conteudo_literal_do_pdf(): void
@@ -203,6 +271,8 @@ TXT.str_repeat(' Continuacao fiel do texto do autor.', 25)."\nREFERENCES\n1. Len
         $this->assertStringContainsString('Introdução original do autor sem qualquer reescrita.', $artigo->conteudo);
         $this->assertStringContainsString('Resultados completos do estudo.', $artigo->conteudo);
         $this->assertStringNotContainsString('REFERENCES', $artigo->conteudo);
+        $this->assertSame('REFERENCES', $artigo->titulo_referencias);
+        $this->assertSame('REFERENCES', $artigo->tituloSecaoReferencias());
         $this->assertSame(['Autor A. Título. 2020.'], $artigo->referencias()->pluck('texto')->all());
         $this->assertCount(1, $artigo->documentos);
         ExtrairArtigoDoPdf::assertPromptedTimes(1);
@@ -252,8 +322,109 @@ TXT.str_repeat(' Continuacao fiel do texto do autor.', 25)."\nREFERENCES\n1. Len
                 'status' => StatusImportacaoArtigo::Processando->value,
                 'progresso' => 45,
                 'etapa' => 'Extraindo dados com IA...',
+                'aviso' => null,
                 'finalizada' => false,
             ]);
+    }
+
+    public function test_status_da_importacao_retorna_aviso_quando_ia_indisponivel(): void
+    {
+        $usuario = User::factory()->create();
+        $importacao = ArtigoImportacao::factory()->processando()->create([
+            'user_id' => $usuario->id,
+            'progresso' => 40,
+            'etapa' => 'IA indisponível (limite ou falha da API). Continuando pelo layout do PDF...',
+        ]);
+
+        $this->actingAs($usuario)
+            ->getJson(route('artigos.importacoes.status', $importacao))
+            ->assertOk()
+            ->assertJson([
+                'status' => StatusImportacaoArtigo::Processando->value,
+                'progresso' => 40,
+                'etapa' => 'IA indisponível (limite ou falha da API). Continuando pelo layout do PDF...',
+                'aviso' => 'A IA está indisponível (limite ou falha). A importação continua pelo layout do PDF.',
+                'finalizada' => false,
+            ]);
+    }
+
+    public function test_usuario_pode_cancelar_importacao_em_andamento(): void
+    {
+        Storage::fake('public');
+
+        $usuario = User::factory()->create();
+        $caminho = 'artigos/importacoes/cancelar-teste.pdf';
+        Storage::disk('public')->put($caminho, '%PDF-1.4 fake');
+
+        $importacao = ArtigoImportacao::factory()->processando()->create([
+            'user_id' => $usuario->id,
+            'pdf_path' => $caminho,
+        ]);
+
+        $this->actingAs($usuario)
+            ->postJson(route('artigos.importacoes.cancelar', $importacao))
+            ->assertOk()
+            ->assertJson([
+                'status' => StatusImportacaoArtigo::Cancelada->value,
+                'finalizada' => true,
+                'etapa' => 'Cancelada',
+            ]);
+
+        $importacao->refresh();
+
+        $this->assertSame(StatusImportacaoArtigo::Cancelada, $importacao->status);
+        Storage::disk('public')->assertMissing($caminho);
+    }
+
+    public function test_usuario_nao_pode_cancelar_importacao_de_outro(): void
+    {
+        $dono = User::factory()->create();
+        $outro = User::factory()->create();
+        $importacao = ArtigoImportacao::factory()->processando()->create([
+            'user_id' => $dono->id,
+        ]);
+
+        $this->actingAs($outro)
+            ->postJson(route('artigos.importacoes.cancelar', $importacao))
+            ->assertForbidden();
+
+        $this->assertSame(StatusImportacaoArtigo::Processando, $importacao->fresh()->status);
+    }
+
+    public function test_nao_pode_cancelar_importacao_ja_finalizada(): void
+    {
+        $usuario = User::factory()->create();
+        $importacao = ArtigoImportacao::factory()->falhou()->create([
+            'user_id' => $usuario->id,
+        ]);
+
+        $this->actingAs($usuario)
+            ->postJson(route('artigos.importacoes.cancelar', $importacao))
+            ->assertStatus(422);
+
+        $this->assertSame(StatusImportacaoArtigo::Falhou, $importacao->fresh()->status);
+    }
+
+    public function test_job_nao_continua_apos_cancelamento(): void
+    {
+        Storage::fake('public');
+
+        $usuario = User::factory()->create();
+        $caminho = 'artigos/importacoes/job-cancelado.pdf';
+        Storage::disk('public')->put($caminho, '%PDF-1.4 fake');
+
+        $importacao = ArtigoImportacao::factory()->cancelada()->create([
+            'user_id' => $usuario->id,
+            'pdf_path' => $caminho,
+        ]);
+
+        $this->processarImportacao($importacao);
+
+        $importacao->refresh();
+
+        $this->assertSame(StatusImportacaoArtigo::Cancelada, $importacao->status);
+        $this->assertNull($importacao->artigo_id);
+        $this->assertSame(0, Artigo::query()->count());
     }
 
     public function test_job_nao_duplica_texto_como_print_de_pagina(): void

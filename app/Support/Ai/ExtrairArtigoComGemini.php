@@ -74,7 +74,8 @@ class ExtrairArtigoComGemini
         $response = retry(
             times: 6,
             callback: function () use ($apiKey, $url, $prompt, $schema): Response {
-                $response = Http::timeout(180)
+                $response = Http::timeout(900)
+                    ->connectTimeout(30)
                     ->withQueryParameters(['key' => $apiKey])
                     ->acceptJson()
                     ->post($url, [

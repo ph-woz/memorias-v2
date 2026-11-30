@@ -19,15 +19,33 @@ class HeuristicaMetadadosPdfMemorias
         $textoPdf = (new SanitizarTextoUtf8)->sanitizar($textoPdf);
         $inicio = mb_substr($textoPdf, 0, 9000);
 
-        if ($this->campoVazio($metadados['titulo'] ?? null)) {
+        $autoresExtraidos = $this->extrairAutores($inicio);
+
+        $tituloAtual = trim((string) ($metadados['titulo'] ?? ''));
+        $tituloCorrigido = false;
+
+        if ($this->campoVazio($tituloAtual) || $this->tituloIncluiAutores($tituloAtual)) {
             $titulo = $this->extrairTitulo($inicio);
 
             if ($titulo !== null) {
                 $metadados['titulo'] = $titulo;
+                $tituloCorrigido = true;
+            } elseif ($tituloAtual !== '' && $autoresExtraidos !== []) {
+                $limpo = $this->removerAutoresDoTitulo($tituloAtual, $autoresExtraidos);
+
+                if ($limpo !== '' && $limpo !== $tituloAtual) {
+                    $metadados['titulo'] = $limpo;
+                    $tituloCorrigido = true;
+                }
+            }
+        } elseif ($autoresExtraidos !== []) {
+            $limpo = $this->removerAutoresDoTitulo($tituloAtual, $autoresExtraidos);
+
+            if ($limpo !== $tituloAtual && $limpo !== '') {
+                $metadados['titulo'] = $limpo;
+                $tituloCorrigido = true;
             }
         }
-
-        $autoresExtraidos = $this->extrairAutores($inicio);
 
         if ($this->listaVazia($metadados['autores'] ?? null)) {
             if ($autoresExtraidos !== []) {
@@ -87,16 +105,24 @@ class HeuristicaMetadadosPdfMemorias
         }
 
         if ($this->campoVazio($metadados['marcador_inicio_referencias'] ?? null)) {
-            if (preg_match('/(?:^|\n)\s*(REFERENCES|REFERÊNCIAS|REFERENCIAS|BIBLIOGRAPHY|BIBLIOGRAFIA)\b/iu', $textoPdf, $m) === 1) {
-                $metadados['marcador_inicio_referencias'] = $m[1];
+            $marcadorRefs = $this->extrairMarcadorReferencias($textoPdf);
+
+            if ($marcadorRefs !== null) {
+                $metadados['marcador_inicio_referencias'] = $marcadorRefs;
             }
         }
 
-        if ($this->campoVazio($metadados['slug'] ?? null) && ! $this->campoVazio($metadados['titulo'] ?? null)) {
-            $metadados['slug'] = str($metadados['titulo'])->slug()->toString();
+        if (
+            ! $this->campoVazio($metadados['titulo'] ?? null)
+            && ($tituloCorrigido || $this->campoVazio($metadados['slug'] ?? null))
+        ) {
+            $metadados['slug'] = str((string) $metadados['titulo'])->slug()->toString();
         }
 
-        if ($this->campoVazio($metadados['seo_titulo'] ?? null) && ! $this->campoVazio($metadados['titulo'] ?? null)) {
+        if (
+            ! $this->campoVazio($metadados['titulo'] ?? null)
+            && ($tituloCorrigido || $this->campoVazio($metadados['seo_titulo'] ?? null))
+        ) {
             $metadados['seo_titulo'] = (string) $metadados['titulo'];
         }
 
@@ -114,14 +140,17 @@ class HeuristicaMetadadosPdfMemorias
 
     private function extrairTitulo(string $inicio): ?string
     {
+        // Para no primeiro autor: linha de nome seguida de índice de afiliação (1, /, +…).
+        $fimAutores = $this->lookaheadInicioAutores();
+
         if (preg_match(
-            '/\b(?:RESEARCH ARTICLE|ORIGINAL ARTICLE|REVIEW|EDITORIAL|ARTICLE)\b\s+(.+?)(?=\n\s*[A-Z][a-záéíóúâêôãõç]+ [A-ZÁÉÍÓÚÂÊÔÃÕÇ])/su',
+            '/\b(?:RESEARCH ARTICLE|ORIGINAL ARTICLE|REVIEW|EDITORIAL|ARTICLE)\b\s+(.+?)'.$fimAutores.'/su',
             $inicio,
             $m,
         ) === 1) {
             $titulo = $this->compactar($m[1]);
 
-            if (mb_strlen($titulo) >= 20) {
+            if (mb_strlen($titulo) >= 20 && ! $this->tituloIncluiAutores($titulo)) {
                 return $titulo;
             }
         }
@@ -130,18 +159,66 @@ class HeuristicaMetadadosPdfMemorias
     }
 
     /**
+     * Lookahead zero-width: início do bloco de autores no layout Memórias
+     * (nome em linha própria + marcador 1|/|+ na linha seguinte).
+     */
+    private function lookaheadInicioAutores(): string
+    {
+        return '(?=\n\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\n]{2,90}\n\s*(?:\d{1,2}|[\/+])(?:\s|\n|$))';
+    }
+
+    /**
+     * @param  list<array{nome: string, marcadores: ?string}>  $autores
+     */
+    private function removerAutoresDoTitulo(string $titulo, array $autores): string
+    {
+        foreach ($autores as $autor) {
+            $nome = trim((string) ($autor['nome'] ?? ''));
+
+            if ($nome === '' || mb_strlen($nome) < 5) {
+                continue;
+            }
+
+            $pos = mb_stripos($titulo, $nome);
+
+            if ($pos !== false && $pos > 15) {
+                $titulo = trim(mb_substr($titulo, 0, $pos));
+                break;
+            }
+        }
+
+        $titulo = preg_replace('/\s+\d{1,2}(?:\s*[\/+])*(?:\s*,\s*)?$/u', '', $titulo) ?? $titulo;
+
+        return trim($titulo, " \t\n\r\0\x0B,;");
+    }
+
+    private function tituloIncluiAutores(string $titulo): bool
+    {
+        if (preg_match('/\b\d{1,2}\s*[\/+]/u', $titulo) === 1) {
+            return true;
+        }
+
+        // "Nome Sobrenome 1 ," ou sequência de nomes com índices no meio do título.
+        return preg_match(
+            '/[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+(?:\s+(?:de|da|do|das|dos|del|di|e|y|van|von)?\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+){1,4}\s+\d{1,2}\b/u',
+            $titulo,
+        ) === 1;
+    }
+
+    /**
      * @return list<array{nome: string, marcadores: ?string}>
      */
     private function extrairAutores(string $inicio): array
     {
-        // Nome próprio + índices de afiliação em linhas próprias (ex.: "1", "/", "+", "3,4"),
-        // parando antes da próxima vírgula de autor ou da primeira instituição numerada.
-        $nome = '[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+(?:\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+){1,4}';
+        // Nome próprio (com partículas de/da/do e hífens) numa única linha + índices abaixo.
+        $particula = 'de|da|do|das|dos|del|della|di|e|y|van|von|la|le|el';
+        $atomo = '[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+(?:-[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+)?';
+        $nome = $atomo.'(?:[ \t]+(?:(?:'.$particula.')[ \t]+)?'.$atomo.'){1,5}';
         $token = '(?:\d{1,2}(?:,\d{1,2})*|[\/+])';
         $lookahead = '(?=\s*(?:,|\n\s*\d{1,2}\s*\n\s*(?:Fundação|Fundacao|Universidade|Institut|Centro|College|University|Departamento|Department|Laborat)))';
 
         if (preg_match_all(
-            '/(?:,\s*)?('.$nome.')\s*\n\s*((?:'.$token.')(?:\s*\n\s*'.$token.')*)'.$lookahead.'/u',
+            '/(?:,\s*)?('.$nome.')[ \t]*\n[ \t]*((?:'.$token.')(?:[ \t]*\n[ \t]*'.$token.')*)'.$lookahead.'/u',
             $inicio,
             $matches,
             PREG_SET_ORDER,
@@ -155,11 +232,11 @@ class HeuristicaMetadadosPdfMemorias
             $nomeAutor = trim($match[1]);
             $marcadores = $this->compactarMarcadores($match[2]);
 
-            if ($nomeAutor === '' || mb_strlen($nomeAutor) < 5) {
+            if ($nomeAutor === '' || mb_strlen($nomeAutor) < 5 || str_contains($nomeAutor, "\n")) {
                 continue;
             }
 
-            if (preg_match('/\b(institut|universit|fundação|fundacao|laborat|france|brasil|brazil)\b/iu', $nomeAutor) === 1) {
+            if (preg_match('/\b(institut|universit|fundação|fundacao|laborat|france|brasil|brazil|region|infection|disease)\b/iu', $nomeAutor) === 1) {
                 continue;
             }
 
@@ -306,27 +383,47 @@ class HeuristicaMetadadosPdfMemorias
      */
     private function extrairPalavrasChave(string $inicio): array
     {
-        if (preg_match('/Key words?:\s*(.+)/iu', $inicio, $m) !== 1) {
+        // Linha do rótulo + continuações que ainda são lista ("foo - bar").
+        if (preg_match(
+            '/(?:Key words?|Keywords?|Palavras[-\s]?chave)\s*:\s*([^\n]+)((?:\n[^\n]*\s-\s[^\n]*)*)/iu',
+            $inicio,
+            $m,
+        ) !== 1) {
             return [];
         }
 
-        $linha = trim($m[1]);
+        $linha = trim($m[1].($m[2] ?? ''));
         $linha = preg_replace('/\s+/u', ' ', $linha) ?? $linha;
+        $linha = rtrim($linha, " \t.;");
         $partes = preg_split('/\s+-\s+/u', $linha) ?: [];
 
-        return array_values(array_filter(array_map('trim', $partes), static fn (string $p): bool => $p !== ''));
+        return array_values(array_filter(
+            array_map('trim', $partes),
+            static fn (string $p): bool => $p !== '' && mb_strlen($p) <= 120,
+        ));
     }
 
     private function extrairDoi(string $texto): ?string
     {
-        if (preg_match('/\bdoi:\s*(10\.\d{4,}\/[^\n]+)/iu', $texto, $m) !== 1) {
-            return null;
+        // Layout 2 colunas cola a sílaba na label: "foldoi: 10.1590/…" → "fol doi: …".
+        $texto = preg_replace('/(\p{Ll}{2,8})(doi:\s*10\.\d{4,}\/)/iu', '$1 $2', $texto) ?? $texto;
+
+        // Captura até o fim da linha (DOI Memórias às vezes vem com espaços: "0 074 - 02760…").
+        if (preg_match('/\bdoi:\s*(10\.\d{4,}\/[^\n]+)/iu', $texto, $m) === 1) {
+            $doi = preg_replace('/\s+/u', '', $m[1]) ?? $m[1];
+            $doi = rtrim($doi, '.;,)/');
+
+            if ($doi !== '' && preg_match('/^10\.\d{4,}\/[A-Za-z0-9.\-\/;()]+$/', $doi) === 1) {
+                return $doi;
+            }
         }
 
-        $doi = preg_replace('/\s+/u', '', $m[1]) ?? $m[1];
-        $doi = rtrim($doi, '.;,');
+        // Fallback Memórias: DOI nu no texto (mesmo sem o rótulo "doi:").
+        if (preg_match('/\b(10\.1590\/[0-9][0-9.\-]*[0-9])/u', $texto, $m) === 1) {
+            return $m[1];
+        }
 
-        return $doi !== '' ? $doi : null;
+        return null;
     }
 
     private function extrairAutorCorrespondente(string $texto): ?string
@@ -493,6 +590,36 @@ class HeuristicaMetadadosPdfMemorias
         }
 
         return true;
+    }
+
+    /**
+     * Cabeçalho de seção BIBLIOGRÁFICA do PDF (caixa alta), nunca a palavra
+     * comum "references"/"reference" no meio do artigo ou legenda de figura.
+     */
+    private function extrairMarcadorReferencias(string $textoPdf): ?string
+    {
+        if (preg_match_all(
+            '/(?:^|\n)\s*(REFERENCES|REFERÊNCIAS|REFERENCIAS|BIBLIOGRAPHY|BIBLIOGRAFIA)\s*(?:\R|$)/u',
+            $textoPdf,
+            $matches,
+            PREG_OFFSET_CAPTURE,
+        ) === 0) {
+            return null;
+        }
+
+        foreach ($matches[1] as $idx => [$titulo, $bytePos]) {
+            $apos = mb_strlen(substr($textoPdf, 0, $bytePos));
+            $janela = mb_substr($textoPdf, $apos, 500);
+
+            if (preg_match('/^(?:REFERENCES|REFERÊNCIAS|REFERENCIAS|BIBLIOGRAPHY|BIBLIOGRAFIA)\s*\R+\s*1\.\s+\p{L}/u', $janela) === 1) {
+                return $titulo;
+            }
+        }
+
+        // Fallback: último cabeçalho tipográfico em caixa alta (seção final).
+        $ultimo = $matches[1][array_key_last($matches[1])][0] ?? null;
+
+        return is_string($ultimo) && $ultimo !== '' ? $ultimo : null;
     }
 
     private function compactar(string $texto): string

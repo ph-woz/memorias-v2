@@ -49,6 +49,9 @@ class CriarArtigoAPartirDaExtracaoPdfAction
 
             $caminhoDocumento = $this->moverPdfParaDocumentos($importacao);
 
+            $tituloReferencias = $this->texto($extracao['marcador_inicio_referencias'] ?? null)
+                ?? $this->texto($extracao['titulo_referencias'] ?? null);
+
             $artigo = Artigo::query()->create([
                 'cadastrante_id' => $usuario->id,
                 'titulo' => Str::limit($titulo, 255, ''),
@@ -56,6 +59,9 @@ class CriarArtigoAPartirDaExtracaoPdfAction
                 'doi' => $this->normalizarDoi($this->texto($extracao['doi'] ?? null)),
                 'resumo' => $this->texto($extracao['resumo'] ?? null),
                 'conteudo' => $conteudo,
+                'titulo_referencias' => $tituloReferencias !== null
+                    ? Artigo::normalizarTituloReferenciasDoPdf($tituloReferencias)
+                    : null,
                 'endereco_instituicoes' => $this->texto($extracao['endereco_instituicoes'] ?? null),
                 'autor_correspondente' => $this->texto($extracao['autor_correspondente'] ?? null),
                 'seo_titulo' => $this->limitar($this->texto($extracao['seo_titulo'] ?? null) ?? $titulo, 70),

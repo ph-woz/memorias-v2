@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Actions\Artigos\CriarArtigoAPartirDaExtracaoPdfAction;
 use App\Ai\Agents\ExtrairArtigoDoPdf;
+use App\Exceptions\ImportacaoArtigoCanceladaException;
 use App\Models\ArtigoImportacao;
 use App\Support\Ai\ExtrairArtigoComGemini;
 use App\Support\Ai\FormatarConteudoRicoComGemini;
@@ -32,10 +33,16 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
 
     public int $tries = 3;
 
-    public int $timeout = 420;
+    /**
+     * Sem limite de tempo: PDFs pesados e várias chamadas Gemini podem levar muito.
+     * O Horizon e o redis retry_after também precisam permitir execução longa.
+     */
+    public int $timeout = 0;
 
     /** @var list<int> */
     public array $backoff = [20, 60, 120];
+
+    private bool $usouFallbackIa = false;
 
     public function __construct(public ArtigoImportacao $importacao) {}
 
@@ -61,102 +68,137 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
             return;
         }
 
-        $this->importacao->atualizarProgresso(5, 'Iniciando importação...');
+        try {
+            $this->atualizarProgressoEtapa(5, 'Iniciando importação...');
 
-        $usuario = $this->importacao->user;
+            $usuario = $this->importacao->user;
 
-        if ($usuario === null) {
-            $this->importacao->marcarComoFalhou('Usuário da importação não encontrado.');
+            if ($usuario === null) {
+                $this->importacao->marcarComoFalhou('Usuário da importação não encontrado.');
 
+                return;
+            }
+
+            $provider = is_string(config('ai.default')) ? config('ai.default') : 'openai';
+            $model = is_string(config('ai.models.text')) ? config('ai.models.text') : null;
+            $modelGemini = filled($model) ? $model : 'gemini-3.8-flash';
+            $geminiHabilitado = (bool) config('ai.gemini_enabled', true);
+
+            if (! $geminiHabilitado && $provider === 'gemini') {
+                $provider = 'local';
+            }
+
+            $this->atualizarProgressoEtapa(15, 'Extraindo texto do PDF...');
+            $textoPdf = $extrairTextoPdf->deCaminhoPublico($this->importacao->pdf_path);
+
+            if (mb_strlen($textoPdf) < 500) {
+                throw new \RuntimeException(
+                    'O PDF não possui texto extraível suficiente para importação literal fiel ao original.'
+                );
+            }
+
+            $this->atualizarProgressoEtapa(30, 'Extraindo dados com IA...');
+            $metadados = [];
+
+            if (! $geminiHabilitado) {
+                $this->marcarFallbackIa(
+                    40,
+                    'Gemini desligado (AI_GEMINI_ENABLED=false). Continuando pelo layout do PDF...',
+                );
+            } else {
+                try {
+                    $metadados = $provider === 'gemini'
+                        ? $extrairComGemini->extrairMetadados($textoPdf, $modelGemini)
+                        : $this->extrairMetadadosComLaravelAi($textoPdf, $provider, $model);
+                } catch (ImportacaoArtigoCanceladaException $exception) {
+                    throw $exception;
+                } catch (Throwable $exception) {
+                    Log::warning('IA indisponível na importação de PDF; usando heurísticas do layout.', [
+                        'importacao_id' => $this->importacao->id,
+                        'exception' => $exception->getMessage(),
+                    ]);
+                    $this->marcarFallbackIa(
+                        40,
+                        'IA indisponível (limite ou falha da API). Continuando pelo layout do PDF...',
+                    );
+                }
+            }
+
+            $this->atualizarProgressoEtapa(55, 'Organizando campos literais...');
+            $metadados = $refinarMetadados->refinar($textoPdf, $metadados);
+
+            if (trim((string) ($metadados['titulo'] ?? '')) === '') {
+                throw new \RuntimeException('Não foi possível localizar o título literal do artigo no PDF.');
+            }
+
+            $extracao = $montarLiteral->montar($textoPdf, $metadados);
+            $extracao = $this->enriquecerCamposMetadadoHtml($extracao, $enriquecerHtml, $normalizarMetadados);
+
+            $this->atualizarProgressoEtapa(65, 'Extraindo imagens e tipografia do PDF...');
+            $imagens = $extrairImagens->deCaminhoPublico($this->importacao->pdf_path);
+            $textosTabelas = $extrairTextoTabelas->deCaminhoPublico($this->importacao->pdf_path);
+            $trechosNegritoPdf = $extrairNegritoPdf->deCaminhoPublico($this->importacao->pdf_path);
+
+            $this->atualizarProgressoEtapa(75, 'Formatando tipografia rica a partir do PDF...');
+            $extracao = $this->aplicarTipografiaRica(
+                $extracao,
+                $textoPdf,
+                $imagens,
+                $trechosNegritoPdf,
+                $provider,
+                $modelGemini,
+                $formatarRico,
+                $enriquecerHtml,
+            );
+
+            $this->atualizarProgressoEtapa(85, 'Enriquecendo metadados do HTML publicado (sem substituir o corpo do PDF)...');
+            $extracao = $this->preferirHtmlPublicadoSeCompativel(
+                $extracao,
+                $textoPdf,
+                $obterHtmlOriginal,
+                $preferirHtmlOriginal,
+                $enriquecerHtml,
+                $normalizarMetadados,
+                $imagens,
+                $trechosNegritoPdf,
+            );
+
+            $tabelaPreferida = '';
+            if ($textosTabelas !== [] && $provider === 'gemini') {
+                $this->atualizarProgressoEtapa(88, 'Montando TABLE I com modelo Gemini mais capaz...');
+                $resultadoTabela = $formatarTabela->montarComFallbackLocal(
+                    $this->importacao->pdf_path,
+                    $textosTabelas,
+                    'gemini-2.5-pro',
+                );
+                $tabelaPreferida = $resultadoTabela['html'];
+
+                if (! $resultadoTabela['usado_ia']) {
+                    $this->marcarFallbackIa(
+                        88,
+                        'IA indisponível na tabela. Montando TABLE I pelo parser local do PDF...',
+                    );
+                }
+            }
+
+            $extracao['conteudo_html'] = $enriquecerHtml->garantirTabelaHtml(
+                (string) ($extracao['conteudo_html'] ?? ''),
+                $textosTabelas,
+                $tabelaPreferida !== '' ? $tabelaPreferida : null,
+            );
+
+            $this->atualizarProgressoEtapa(90, 'Criando rascunho do artigo...');
+            $artigo = $criarArtigo->handle($this->importacao, $extracao, $usuario);
+            $this->importacao->marcarComoConcluida($artigo);
+
+            if ($this->usouFallbackIa) {
+                $this->importacao->forceFill([
+                    'etapa' => 'Concluída — IA indisponível; usado layout do PDF',
+                ])->save();
+            }
+        } catch (ImportacaoArtigoCanceladaException) {
             return;
         }
-
-        $provider = is_string(config('ai.default')) ? config('ai.default') : 'openai';
-        $model = is_string(config('ai.models.text')) ? config('ai.models.text') : null;
-        $modelGemini = filled($model) ? $model : 'gemini-3.8-flash';
-
-        $this->importacao->atualizarProgresso(15, 'Extraindo texto do PDF...');
-        $textoPdf = $extrairTextoPdf->deCaminhoPublico($this->importacao->pdf_path);
-
-        if (mb_strlen($textoPdf) < 500) {
-            throw new \RuntimeException(
-                'O PDF não possui texto extraível suficiente para importação literal fiel ao original.'
-            );
-        }
-
-        $this->importacao->atualizarProgresso(30, 'Extraindo dados com IA...');
-        $metadados = [];
-
-        try {
-            $metadados = $provider === 'gemini'
-                ? $extrairComGemini->extrairMetadados($textoPdf, $modelGemini)
-                : $this->extrairMetadadosComLaravelAi($textoPdf, $provider, $model);
-        } catch (Throwable $exception) {
-            Log::warning('IA indisponível na importação de PDF; usando heurísticas do layout.', [
-                'importacao_id' => $this->importacao->id,
-                'exception' => $exception->getMessage(),
-            ]);
-            $this->importacao->atualizarProgresso(40, 'IA indisponível; extraindo pelo layout do PDF...');
-        }
-
-        $this->importacao->atualizarProgresso(55, 'Organizando campos literais...');
-        $metadados = $refinarMetadados->refinar($textoPdf, $metadados);
-
-        if (trim((string) ($metadados['titulo'] ?? '')) === '') {
-            throw new \RuntimeException('Não foi possível localizar o título literal do artigo no PDF.');
-        }
-
-        $extracao = $montarLiteral->montar($textoPdf, $metadados);
-        $extracao = $this->enriquecerCamposMetadadoHtml($extracao, $enriquecerHtml, $normalizarMetadados);
-
-        $this->importacao->atualizarProgresso(65, 'Extraindo imagens e tipografia do PDF...');
-        $imagens = $extrairImagens->deCaminhoPublico($this->importacao->pdf_path);
-        $textosTabelas = $extrairTextoTabelas->deCaminhoPublico($this->importacao->pdf_path);
-        $trechosNegritoPdf = $extrairNegritoPdf->deCaminhoPublico($this->importacao->pdf_path);
-
-        $this->importacao->atualizarProgresso(75, 'Formatando tipografia rica a partir do PDF...');
-        $extracao = $this->aplicarTipografiaRica(
-            $extracao,
-            $textoPdf,
-            $imagens,
-            $trechosNegritoPdf,
-            $provider,
-            $modelGemini,
-            $formatarRico,
-            $enriquecerHtml,
-        );
-
-        $this->importacao->atualizarProgresso(85, 'Enriquecendo metadados do HTML publicado (sem substituir o corpo do PDF)...');
-        $extracao = $this->preferirHtmlPublicadoSeCompativel(
-            $extracao,
-            $textoPdf,
-            $obterHtmlOriginal,
-            $preferirHtmlOriginal,
-            $enriquecerHtml,
-            $normalizarMetadados,
-            $imagens,
-            $trechosNegritoPdf,
-        );
-
-        $tabelaPreferida = '';
-        if ($textosTabelas !== [] && $provider === 'gemini') {
-            $this->importacao->atualizarProgresso(88, 'Montando TABLE I com modelo Gemini mais capaz...');
-            $tabelaPreferida = $formatarTabela->montarComFallbackLocal(
-                $this->importacao->pdf_path,
-                $textosTabelas,
-                'gemini-2.5-pro',
-            );
-        }
-
-        $extracao['conteudo_html'] = $enriquecerHtml->garantirTabelaHtml(
-            (string) ($extracao['conteudo_html'] ?? ''),
-            $textosTabelas,
-            $tabelaPreferida !== '' ? $tabelaPreferida : null,
-        );
-
-        $this->importacao->atualizarProgresso(90, 'Criando rascunho do artigo...');
-        $artigo = $criarArtigo->handle($this->importacao, $extracao, $usuario);
-        $this->importacao->marcarComoConcluida($artigo);
     }
 
     /**
@@ -206,12 +248,31 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
                     'importacao_id' => $this->importacao->id,
                     'exception' => $exception->getMessage(),
                 ]);
+                $this->marcarFallbackIa(
+                    76,
+                    'IA indisponível na tipografia. Mantendo layout local do PDF...',
+                );
             }
         }
 
         $extracao['conteudo_html'] = $htmlFinal;
 
         return $extracao;
+    }
+
+    private function marcarFallbackIa(int $progresso, string $mensagem): void
+    {
+        $this->usouFallbackIa = true;
+        $this->importacao->atualizarProgresso($progresso, $mensagem);
+    }
+
+    private function atualizarProgressoEtapa(int $progresso, string $etapa): void
+    {
+        if ($this->usouFallbackIa) {
+            $etapa = 'IA indisponível — '.$etapa;
+        }
+
+        $this->importacao->atualizarProgresso($progresso, $etapa);
     }
 
     private function htmlRicoPreferivelAoLocal(string $htmlGemini, string $htmlLocal): bool
@@ -343,7 +404,7 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
                     : [],
                 provider: $provider,
                 model: filled($model) ? $model : null,
-                timeout: 180,
+                timeout: 900,
             );
         } catch (ProviderOverloadedException $exception) {
             throw new \RuntimeException(
@@ -357,6 +418,16 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
+        $this->importacao->refresh();
+
+        if ($this->importacao->status->estaFinalizada()) {
+            return;
+        }
+
+        if ($exception instanceof ImportacaoArtigoCanceladaException) {
+            return;
+        }
+
         $mensagem = $exception?->getMessage() ?: 'Falha desconhecida ao importar o PDF.';
 
         Log::error('Falha ao processar importação de artigo via PDF.', [
@@ -364,10 +435,6 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
             'exception' => $mensagem,
         ]);
 
-        $this->importacao->refresh();
-
-        if (! $this->importacao->status->estaFinalizada()) {
-            $this->importacao->marcarComoFalhou($mensagem);
-        }
+        $this->importacao->marcarComoFalhou($mensagem);
     }
 }

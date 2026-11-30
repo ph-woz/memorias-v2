@@ -23,6 +23,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Gemini toggle (importação de PDF)
+    |--------------------------------------------------------------------------
+    |
+    | Defina AI_GEMINI_ENABLED=false para forçar o fallback local do PDF
+    | sem chamar a API Gemini (útil com quota/timeout ou testes rápidos).
+    |
+    */
+
+    'gemini_enabled' => filter_var(env('AI_GEMINI_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+
+    /*
+    |--------------------------------------------------------------------------
     | Default Models
     |--------------------------------------------------------------------------
     |

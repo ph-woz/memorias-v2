@@ -29,6 +29,17 @@ class RepararEspacamentoLetrasDeTextoPdfTest extends TestCase
             'Attalea butyracea and Oenocarpus bataua',
             $reparar->reparar('Attalea butyracea and Oenocarpus bataua'),
         );
+        $this->assertSame(
+            'Dengue virus (DENV) is a sense stranded RNA virus',
+            $reparar->reparar('Dengue virus (DENV) is a sense stranded RNA virus'),
+        );
+        $this->assertStringContainsString(
+            'is a sense stranded RNA virus',
+            $reparar->repararHtml('<p>Dengue virus (DENV) is a sense stranded RNA virus, belonging to genus Flavivirus.</p>'),
+        );
+        $this->assertStringNotContainsString('isasense', $reparar->repararHtml(
+            '<p>Dengue virus (DENV) is a sense stranded RNA virus. It is a vector-borne disease.</p>'
+        ));
     }
 
     public function test_repara_celulas_html_da_tabela(): void

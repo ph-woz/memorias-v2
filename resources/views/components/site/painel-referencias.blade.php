@@ -3,6 +3,14 @@
   Estado em Alpine.store('artigoReferencias') — não depende do escopo
   x-data local, que o HTML importado do artigo pode quebrar.
 --}}
+@props([
+    'titulo' => null,
+])
+@php
+    $tituloPainel = trim((string) ($titulo ?? '')) !== ''
+        ? (string) $titulo
+        : __('Referências');
+@endphp
 <aside
     x-data
     x-show="$store.artigoReferencias.aberto"
@@ -16,12 +24,12 @@
     class="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col bg-[#0d4f4a] text-paper shadow-2xl"
     role="dialog"
     aria-modal="true"
-    :aria-label="@js(__('Referências'))"
+    :aria-label="@js($tituloPainel)"
     @keydown.escape.window="$store.artigoReferencias.fechar()"
 >
     <div class="flex items-center justify-between gap-3 border-b border-white/15 px-5 py-4">
-        <h2 class="text-sm font-semibold uppercase tracking-[0.18em] text-[#9fd9c8]">
-            {{ __('Referências') }}
+        <h2 class="text-sm font-semibold tracking-[0.18em] text-[#9fd9c8]">
+            {{ $tituloPainel }}
         </h2>
         <button
             type="button"

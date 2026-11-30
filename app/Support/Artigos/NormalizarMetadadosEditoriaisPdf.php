@@ -35,6 +35,13 @@ class NormalizarMetadadosEditoriaisPdf
         // Remove marcadores "1 / +" residuais (nunca o número da afiliação institucional).
         $texto = preg_replace('/\b\d{1,2}\s*\/\s*\+\b/u', '', $texto) ?? $texto;
 
+        // Portal/HTML com <sup>1</sup>Fundação → "1Fundação" após strip; reinsere espaço.
+        $texto = preg_replace(
+            '/(\d{1,2})(?=(?:Fundação|Fundacao|Universidade|Institut[eo]?|Centro|College|University|Departamento|Department|Laborat)\b)/u',
+            '$1 ',
+            $texto,
+        ) ?? $texto;
+
         // "Brasil2 Fundação…" não tem \b entre letra e dígito — usa lookbehind \D.
         $partes = preg_split(
             '/(?<=\D)(?=\d{1,2}\s+(?:Fundação|Fundacao|Universidade|Institut[eo]?|Centro|College|University|Departamento|Department|Laborat)\b)/u',

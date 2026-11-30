@@ -7,6 +7,43 @@ use PHPUnit\Framework\TestCase;
 
 class PreferirConteudoHtmlOriginalTest extends TestCase
 {
+    public function test_mantem_abstract_estruturado_do_pdf_em_vez_do_portal(): void
+    {
+        $textoPdf = 'BACKGROUND Amazon, the largest tropical forest of the world, has suffered from dengue outbreaks since 1998. '
+            .'OBJECTIVE To evaluate the importance of CSF investigation in patients with acute dengue virus infection. '
+            .'METHODS CSF samples of 700 patients were analysed by reverse transcription polymerase chain reaction. '
+            .'FINDINGS DENV infection was detected in 4.3 percent of the CSF samples studied carefully. '
+            .'CONCLUSIONS We found intense inflammatory CSF that is unusual in CNS disorders caused by dengue. '
+            .str_repeat('Continuacao fiel do texto original. ', 20);
+
+        $resumoPdf = '<p><strong>BACKGROUND</strong> Amazon, the largest tropical forest of the world, has suffered from dengue outbreaks since 1998.</p>'
+            .'<p><strong>OBJECTIVE</strong> To evaluate the importance of CSF investigation in patients with acute dengue virus infection.</p>'
+            .'<p><strong>METHODS</strong> CSF samples of 700 patients were analysed by reverse transcription polymerase chain reaction.</p>'
+            .'<p><strong>FINDINGS</strong> DENV infection was detected in 4.3 percent of the CSF samples studied carefully.</p>'
+            .'<p><strong>CONCLUSIONS</strong> We found intense inflammatory CSF that is unusual in CNS disorders caused by dengue.</p>';
+
+        $resumoPortal = '<h2 class="h5"><strong>Abstract</strong></h2>'.$resumoPdf
+            .'<p><strong>Key words:</strong><br>flavivirus; cerebrospinal fluid</p>';
+
+        $resultado = (new PreferirConteudoHtmlOriginal)->preferir(
+            [
+                'conteudo_html' => '<p>'.str_repeat('Continuacao fiel do texto original. ', 20).'</p>',
+                'resumo' => $resumoPdf,
+                'doi' => '10.1590/0074-02760180450',
+            ],
+            [
+                'conteudo_html' => '<p>'.str_repeat('Continuacao fiel do texto original. ', 20).'</p>',
+                'resumo' => $resumoPortal,
+                'fonte' => 'memorias',
+            ],
+            $textoPdf,
+        );
+
+        $this->assertSame($resumoPdf, $resultado['resumo']);
+        $this->assertStringNotContainsString('<h2', (string) $resultado['resumo']);
+        $this->assertStringNotContainsString('Key words', (string) $resultado['resumo']);
+    }
+
     public function test_mantem_corpo_do_pdf_e_mescla_metadados_do_portal(): void
     {
         $textoPdf = 'Despite the great achievements in controlling Chagas disease, also known as American Trypanosomiasis, '

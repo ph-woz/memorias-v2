@@ -540,12 +540,16 @@ class EnriquecerHtmlLiteralDoPdf
         $html = $this->desifenizarHtml($html);
 
         if (! str_contains($html, '<')) {
-            $html = $this->textoParaParagrafos($html);
+            $html = $this->textoParaParagrafos(
+                $this->inserirQuebrasAntesDeRotulosAbstractEstruturado($html)
+            );
         }
 
         $html = $this->garantirParagrafos($html);
+        $html = $this->separarAbstractEstruturadoEmParagrafos($html);
+        $html = trim($this->aplicarTipografiaPreservandoTags($html));
 
-        return trim($this->aplicarTipografiaPreservandoTags($html));
+        return $this->negritarRotulosAbstractEstruturado($html);
     }
 
     private function normalizarFiguras(string $html): string
@@ -590,6 +594,101 @@ class EnriquecerHtmlLiteralDoPdf
         }
 
         return implode('', $html);
+    }
+
+    /**
+     * Abstract estruturado Memórias: BACKGROUND / OBJECTIVE / METHODS / FINDINGS / CONCLUSIONS
+     * são parágrafos distintos no PDF — mesmo quando a extração colapsa tudo numa linha.
+     */
+    private function padraoRotulosAbstractEstruturado(): string
+    {
+        return 'BACKGROUND|OBJECTIVES?|METHODS|FINDINGS|MAIN\s+CONCLUSIONS?|CONCLUSIONS?';
+    }
+
+    private function inserirQuebrasAntesDeRotulosAbstractEstruturado(string $texto): string
+    {
+        $rotulos = $this->padraoRotulosAbstractEstruturado();
+
+        if (preg_match_all('/\b(?:'.$rotulos.')\b/u', $texto) < 2) {
+            return $texto;
+        }
+
+        return preg_replace(
+            '/(?<=\S)[ \t]*\n?[ \t]*(?=(?:'.$rotulos.')\b)/u',
+            "\n\n",
+            $texto,
+        ) ?? $texto;
+    }
+
+    private function separarAbstractEstruturadoEmParagrafos(string $html): string
+    {
+        $rotulos = $this->padraoRotulosAbstractEstruturado();
+        $plano = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        if (preg_match_all('/\b(?:'.$rotulos.')\b/u', $plano) < 2) {
+            return $html;
+        }
+
+        return (string) preg_replace_callback(
+            '/<p\b([^>]*)>(.*?)<\/p>/is',
+            function (array $m) use ($rotulos): string {
+                $attrs = $m[1];
+                $interno = $m[2];
+                $texto = trim(html_entity_decode(strip_tags($interno), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                $texto = trim(preg_replace('/\s+/u', ' ', $texto) ?? $texto);
+
+                if (preg_match_all('/\b(?:'.$rotulos.')\b/u', $texto) < 2) {
+                    return $m[0];
+                }
+
+                $partes = preg_split('/(?=\b(?:'.$rotulos.')\b)/u', $texto, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                $htmlPartes = [];
+
+                foreach ($partes as $parte) {
+                    $parte = trim($parte);
+
+                    if ($parte === '') {
+                        continue;
+                    }
+
+                    $htmlPartes[] = '<p'.$attrs.'>'.e($parte).'</p>';
+                }
+
+                return $htmlPartes !== [] ? implode('', $htmlPartes) : $m[0];
+            },
+            $html,
+        );
+    }
+
+    private function negritarRotulosAbstractEstruturado(string $html): string
+    {
+        $rotulos = $this->padraoRotulosAbstractEstruturado();
+        $plano = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        if (preg_match_all('/\b(?:'.$rotulos.')\b/u', $plano) < 2) {
+            return $html;
+        }
+
+        return (string) preg_replace_callback(
+            '/<p\b([^>]*)>(.*?)<\/p>/is',
+            function (array $m) use ($rotulos): string {
+                $interno = $m[2];
+
+                if (preg_match('/^\s*<strong\b/i', $interno) === 1) {
+                    return $m[0];
+                }
+
+                $novo = preg_replace(
+                    '/^(\s*)('.$rotulos.')\b/u',
+                    '$1<strong>$2</strong>',
+                    $interno,
+                    1,
+                );
+
+                return '<p'.$m[1].'>'.($novo ?? $interno).'</p>';
+            },
+            $html,
+        );
     }
 
     private function garantirParagrafos(string $html): string
@@ -1075,15 +1174,56 @@ class EnriquecerHtmlLiteralDoPdf
     }
 
     /**
-     * Chamadas "(Table)." / "(Figure)." no PDF não abrem parágrafo novo.
+     * Chamadas "(Table)." / "(Figure)." no PDF não abrem parágrafo novo —
+     * mas nunca engolem o subtítulo/seção seguinte (ex.: "Valid species...").
      */
     private function fundirQuebrasAposChamadaTabelaFigura(string $html): string
     {
-        return (string) preg_replace(
-            '/(\((?:Table|Tabela|Figure|Figura|Fig\.?)(?:\s*,\s*(?:Table|Tabela|Figure|Figura|Fig\.?))*\)\.?)(\s*<\/p>)\s*<p\b[^>]*>/iu',
-            '$1 ',
+        return (string) preg_replace_callback(
+            '/(\((?:Table|Tabela|Figure|Figura|Fig\.?)(?:\s*,\s*(?:Table|Tabela|Figure|Figura|Fig\.?))*\)\.?)(\s*<\/p>)\s*<p\b([^>]*)>(.*?)<\/p>/isu',
+            function (array $m): string {
+                $interno = $m[4];
+
+                if ($this->paragrafoPareceSubtituloOuTituloSecao($interno)) {
+                    return $m[0];
+                }
+
+                return $m[1].' '.$interno;
+            },
             $html,
         );
+    }
+
+    private function paragrafoPareceSubtituloOuTituloSecao(string $interno): bool
+    {
+        $texto = $this->textoPlanoDeHtml($interno);
+
+        if ($texto === '' || mb_strlen($texto) > 90 || preg_match('/[.!?]$/u', $texto) === 1) {
+            return false;
+        }
+
+        if (preg_match('/<(?:h2|h3)\b/i', $interno) === 1) {
+            return true;
+        }
+
+        if (preg_match('/^\s*<(?:strong|b)\b[^>]*>[\s\S]*?<\/(?:strong|b)>\s*$/i', $interno) === 1) {
+            return true;
+        }
+
+        if ($this->pareceTituloSecao($texto) || $this->pareceSubtituloNegrito($texto)) {
+            return true;
+        }
+
+        // Subtítulos do PDF Memórias costumam ter "and/the/of" e falham nos heurísticos acima.
+        if (substr_count($texto, ',') > 0 || preg_match('/^\p{Ll}/u', $texto) === 1) {
+            return false;
+        }
+
+        return preg_match(
+            '/\b(species|ecotopes|vectors|analysis|challenges|programs|importance|integrative|triatominae)\b/iu',
+            $texto,
+        ) === 1
+            && str_word_count($texto) <= 12;
     }
 
     /**
@@ -1148,7 +1288,7 @@ class EnriquecerHtmlLiteralDoPdf
 
     /**
      * Páginas landscape cortam frases no meio ("…or are" + TABLE + "almost inexistent…").
-     * Reune a continuação antes da tabela e reposiciona a table no ancoramento editorial.
+     * Mantém a ordem do PDF: trecho cortado → tabela → continuação.
      */
     private function repararContinuacaoCortadaPorTabela(string $html): string
     {
@@ -1167,67 +1307,107 @@ class EnriquecerHtmlLiteralDoPdf
         $antes = substr($html, 0, $tabelaPos);
         $depois = substr($html, $tabelaEnd);
 
+        // Garante que a tabela está imediatamente após a frase cortada do PDF.
+        $htmlAlinhado = $this->reposicionarTabelaHtml($antes.$depois, $tabela);
+
+        if (preg_match(
+            '/(?:<div\b[^>]*class="[^"]*tabela-pdf-scroll[^"]*"[^>]*>\s*)?<table\b.*?<\/table>(?:\s*<\/div>)?/is',
+            $htmlAlinhado,
+            $tm2,
+            PREG_OFFSET_CAPTURE,
+        ) !== 1) {
+            return $htmlAlinhado;
+        }
+
+        $tabela = $tm2[0][0];
+        $tabelaPos = $tm2[0][1];
+        $tabelaEnd = $tabelaPos + strlen($tabela);
+        $antes = substr($htmlAlinhado, 0, $tabelaPos);
+        $depois = substr($htmlAlinhado, $tabelaEnd);
+
         if (preg_match_all('/<p\b([^>]*)>(.*?)<\/p>/is', $antes, $ps, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) === 0) {
-            return $this->reposicionarTabelaHtml($antes.$depois, $tabela);
+            return $htmlAlinhado;
         }
 
         $ultimo = $ps[array_key_last($ps)];
-        $attrs = $ultimo[1][0];
-        $interno = $ultimo[2][0];
-        $blocoCompleto = $ultimo[0][0];
-        $offsetBloco = $ultimo[0][1];
-        $textoAntes = trim(html_entity_decode(strip_tags($interno), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-        $textoAntes = trim(preg_replace('/\s+/u', ' ', $textoAntes) ?? $textoAntes);
+        $textoAntes = $this->textoPlanoDeHtml($ultimo[2][0]);
 
-        $terminaFrase = preg_match('/[.!?]"?$/u', $textoAntes) === 1;
-        $palavraPendente = preg_match(
-            '/\b(or|and|the|a|an|to|of|in|for|with|are|is|was|were|by|as|not|be|been)$/iu',
-            $textoAntes,
-        ) === 1;
-
-        if ($terminaFrase && ! $palavraPendente) {
-            return $this->reposicionarTabelaHtml($antes.$depois, $tabela);
+        if (! $this->paragrafoTerminaTruncado($textoAntes)) {
+            return $htmlAlinhado;
         }
 
-        $continuacaoHtml = null;
+        [$continuacaoHtml, $depoisNovo, $legendaHtml] = $this->extrairContinuacaoAposTabela($depois);
+
+        if ($continuacaoHtml === null || $continuacaoHtml === '') {
+            return $htmlAlinhado;
+        }
+
+        // Ordem do PDF: frase cortada → tabela → legenda/nota da tabela → continuação do corpo.
+        return $antes
+            .$tabela
+            .$legendaHtml
+            .'<p>'.$continuacaoHtml.'</p>'
+            .$depoisNovo;
+    }
+
+    /**
+     * @return array{0: ?string, 1: string, 2: string}
+     */
+    private function extrairContinuacaoAposTabela(string $depois): array
+    {
+        $legendaHtml = '';
         $depoisNovo = $depois;
 
+        // Continuação pura em minúscula logo após a table.
         if (preg_match('/^\s*<p\b[^>]*>(\s*\p{Ll}.*?)<\/p>/isu', $depois, $cm) === 1) {
-            $continuacaoHtml = trim($cm[1]);
-            $depoisNovo = (string) preg_replace('/^\s*<p\b[^>]*>\s*\p{Ll}.*?<\/p>/isu', '', $depois, 1);
-        } elseif (preg_match(
-            '/<p\b[^>]*>(.*?Numbers represent the type localities listed in the table\.)\s+(\p{Ll}.*?)<\/p>/isu',
+            return [trim($cm[1]), (string) preg_replace('/^\s*<p\b[^>]*>\s*\p{Ll}.*?<\/p>/isu', '', $depois, 1), ''];
+        }
+
+        // Legenda da figura/mapa colada com a continuação da frase cortada.
+        if (preg_match(
+            '/^\s*<p\b([^>]*)>(.*?Numbers represent the type localities listed in the table\.)\s+(\p{Ll}.*?)<\/p>/isu',
             $depois,
             $cm,
         ) === 1) {
-            $continuacaoHtml = trim($cm[2]);
+            $legendaHtml = '<p'.$cm[1].'>'.trim($cm[2]).'</p>';
+            $continuacao = trim($cm[3]);
             $depoisNovo = (string) preg_replace(
-                '/<p\b[^>]*>.*?Numbers represent the type localities listed in the table\.\s+\p{Ll}.*?<\/p>/isu',
+                '/^\s*<p\b[^>]*>.*?Numbers represent the type localities listed in the table\.\s+\p{Ll}.*?<\/p>/isu',
                 '',
                 $depois,
                 1,
             );
-        } elseif (preg_match(
+
+            return [$continuacao, $depoisNovo, $legendaHtml];
+        }
+
+        if (preg_match(
+            '/<p\b([^>]*)>(.*?Numbers represent the type localities listed in the table\.)\s+(\p{Ll}.*?)<\/p>/isu',
+            $depois,
+            $cm,
+            PREG_OFFSET_CAPTURE,
+        ) === 1) {
+            $legendaHtml = '<p'.$cm[1][0].'>'.trim($cm[2][0]).'</p>';
+            $continuacao = trim($cm[3][0]);
+            $depoisNovo = substr($depois, 0, $cm[0][1]).substr($depois, $cm[0][1] + strlen($cm[0][0]));
+
+            return [$continuacao, $depoisNovo, $legendaHtml];
+        }
+
+        if (preg_match(
             '/Numbers represent the type localities listed in the table\.\s+(\p{Ll}[^<]*)/iu',
             $depois,
             $cm,
             PREG_OFFSET_CAPTURE,
         ) === 1) {
-            $continuacaoHtml = trim($cm[1][0]);
+            $continuacao = trim($cm[1][0]);
             $depoisNovo = substr($depois, 0, $cm[0][1]).substr($depois, $cm[0][1] + strlen($cm[0][0]));
             $depoisNovo = (string) preg_replace('/<p\b[^>]*>\s*<\/p>/iu', '', $depoisNovo);
+
+            return [$continuacao, $depoisNovo, ''];
         }
 
-        if ($continuacaoHtml === null || $continuacaoHtml === '') {
-            return $this->reposicionarTabelaHtml($antes.$depois, $tabela);
-        }
-
-        $sep = preg_match('/\s$/u', $interno) === 1 || preg_match('/^\s/u', $continuacaoHtml) === 1 ? '' : ' ';
-        $paragrafo = '<p'.$attrs.'>'.rtrim($interno).$sep.ltrim($continuacaoHtml).'</p>';
-        $antesSemUltimo = substr($antes, 0, $offsetBloco).substr($antes, $offsetBloco + strlen($blocoCompleto));
-        $htmlSemTabela = $antesSemUltimo.$paragrafo.$depoisNovo;
-
-        return $this->reposicionarTabelaHtml($htmlSemTabela, $tabela);
+        return [null, $depois, ''];
     }
 
     private function reposicionarTabelaHtml(string $html, string $tabelaHtml): string
@@ -1239,7 +1419,33 @@ class EnriquecerHtmlLiteralDoPdf
 
     private function anexarTabelaHtml(string $html, string $tabelaHtml): string
     {
-        // Ancoragem preferencial do portal: após o parágrafo que cita "(Table, Figure)".
+        // 1) Ordem do PDF: imediatamente após a frase cortada pelo landscape ("… or are").
+        if (preg_match_all('/<p\b[^>]*>.*?<\/p>/is', $html, $matches, PREG_OFFSET_CAPTURE) > 0) {
+            foreach ($matches[0] as [$paragrafo, $offset]) {
+                $texto = html_entity_decode(strip_tags($paragrafo), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $texto = trim(preg_replace('/\s+/u', ' ', $texto) ?? $texto);
+
+                if (! $this->paragrafoTerminaTruncadoPorLandscape($texto)) {
+                    continue;
+                }
+
+                $fim = $offset + strlen($paragrafo);
+
+                return substr($html, 0, $fim).$tabelaHtml.substr($html, $fim);
+            }
+        }
+
+        // 2) Antes das figuras.
+        if (preg_match(
+            '/<p\b[^>]*style="[^"]*text-align:\s*center[^"]*"[^>]*>\s*<img\b/i',
+            $html,
+            $m,
+            PREG_OFFSET_CAPTURE,
+        ) === 1) {
+            return substr($html, 0, $m[0][1]).$tabelaHtml.substr($html, $m[0][1]);
+        }
+
+        // 3) Após "(Table, Figure)" completo.
         if (preg_match_all('/<p\b[^>]*>.*?<\/p>/is', $html, $matches, PREG_OFFSET_CAPTURE) > 0) {
             foreach ($matches[0] as [$paragrafo, $offset]) {
                 $texto = html_entity_decode(strip_tags($paragrafo), ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -1254,11 +1460,15 @@ class EnriquecerHtmlLiteralDoPdf
 
                 $fim = $offset + strlen($paragrafo);
 
+                if ($this->proximoBlocoEhSubtituloOuTituloSecao($html, $fim)) {
+                    continue;
+                }
+
                 return substr($html, 0, $fim).$tabelaHtml.substr($html, $fim);
             }
         }
 
-        // Fallback: após parágrafo completo que termina em chamada "(Table)." / "(Figure).".
+        // 4) "(Table)." / "(Figure)." — só se o próximo bloco não for subtítulo/seção.
         if (preg_match_all('/<p\b[^>]*>.*?<\/p>/is', $html, $matches, PREG_OFFSET_CAPTURE) > 0) {
             foreach (array_reverse($matches[0]) as [$paragrafo, $offset]) {
                 $texto = html_entity_decode(strip_tags($paragrafo), ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -1268,6 +1478,10 @@ class EnriquecerHtmlLiteralDoPdf
                 }
 
                 $fim = $offset + strlen($paragrafo);
+
+                if ($this->proximoBlocoEhSubtituloOuTituloSecao($html, $fim)) {
+                    continue;
+                }
 
                 return substr($html, 0, $fim).$tabelaHtml.substr($html, $fim);
             }
@@ -1284,6 +1498,40 @@ class EnriquecerHtmlLiteralDoPdf
         }
 
         return $html.$tabelaHtml;
+    }
+
+    private function paragrafoTerminaTruncadoPorLandscape(string $texto): bool
+    {
+        $texto = trim(preg_replace('/\s+/u', ' ', $texto) ?? $texto);
+
+        if ($texto === '' || preg_match('/[.!?]"?$/u', $texto) === 1) {
+            return false;
+        }
+
+        // Corte típico da TABLE I landscape neste artigo Memórias.
+        return preg_match(
+            '/\b(or|and|the|a|an|to|of|in|for|with|are|is|was|were|by|as|not|be|been)$/iu',
+            $texto,
+        ) === 1;
+    }
+
+    private function proximoBlocoEhSubtituloOuTituloSecao(string $html, int $offset): bool
+    {
+        $resto = ltrim(substr($html, $offset));
+
+        if ($resto === '') {
+            return false;
+        }
+
+        if (preg_match('/^<h[23]\b/i', $resto) === 1) {
+            return true;
+        }
+
+        if (preg_match('/^<p\b[^>]*>(.*?)<\/p>/is', $resto, $m) !== 1) {
+            return false;
+        }
+
+        return $this->paragrafoPareceSubtituloOuTituloSecao($m[1]);
     }
 
     private function paragrafoTerminaTruncado(string $texto): bool
@@ -1362,16 +1610,26 @@ class EnriquecerHtmlLiteralDoPdf
 
         $blocos = implode('', $blocosPorIndice);
 
-        preg_match_all('/<\/p>/i', $html, $m, PREG_OFFSET_CAPTURE);
-        $fechamentos = $m[0] ?? [];
+        // Figuras do PDF vêm depois da TABLE I — nunca no meio do corpo (~35%).
+        if (preg_match(
+            '/(?:<div\b[^>]*class="[^"]*tabela-pdf-scroll[^"]*"[^>]*>\s*)?<table\b.*?<\/table>(?:\s*<\/div>)?/is',
+            $html,
+            $tm,
+            PREG_OFFSET_CAPTURE,
+        ) === 1) {
+            $fimTabela = $tm[0][1] + strlen($tm[0][0]);
 
-        if ($fechamentos === []) {
-            return $html.$blocos;
+            return substr($html, 0, $fimTabela).$blocos.substr($html, $fimTabela);
         }
 
-        $indice = min(count($fechamentos) - 1, (int) floor(count($fechamentos) * 0.35));
-        $offset = $fechamentos[$indice][1] + strlen($fechamentos[$indice][0]);
+        if (preg_match('/<(?:h2|p)\b[^>]*>\s*(?:<strong>)?\s*REFERENCES?\b/i', $html, $m, PREG_OFFSET_CAPTURE) === 1) {
+            return substr($html, 0, $m[0][1]).$blocos.substr($html, $m[0][1]);
+        }
 
-        return substr($html, 0, $offset).$blocos.substr($html, $offset);
+        if (preg_match('/<h2\b[^>]*>\s*<strong>\s*ACKNOWLEDGEMENTS?\s*<\/strong>\s*<\/h2>/i', $html, $m, PREG_OFFSET_CAPTURE) === 1) {
+            return substr($html, 0, $m[0][1]).$blocos.substr($html, $m[0][1]);
+        }
+
+        return $html.$blocos;
     }
 }

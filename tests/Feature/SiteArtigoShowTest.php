@@ -101,4 +101,86 @@ class SiteArtigoShowTest extends TestCase
         $this->assertStringContainsString('list-decimal', $html);
         $this->assertStringNotContainsString('>71. Dale', $html);
     }
+
+    public function test_pagina_do_artigo_exibe_key_words_apos_o_resumo(): void
+    {
+        $usuario = User::factory()->create();
+
+        $artigo = Artigo::factory()->for($usuario, 'cadastrante')->create([
+            'titulo' => 'Artigo com key words',
+            'slug' => 'com-key-words',
+            'resumo' => '<p><strong>BACKGROUND</strong> Texto do abstract.</p>',
+            'status' => StatusArtigo::Publicado,
+            'publicado_em' => now()->subDay(),
+        ]);
+
+        $artigo->sincronizarPalavrasChave([
+            'flavivirus',
+            'cerebrospinal fluid',
+            'dengue virus',
+        ]);
+
+        $html = $this->get(route('site.artigos.show', $artigo))
+            ->assertOk()
+            ->assertSeeText('Key words')
+            ->assertSeeText('flavivirus - cerebrospinal fluid - dengue virus')
+            ->getContent();
+
+        $posResumo = strpos($html, 'BACKGROUND');
+        $posKeywords = strpos($html, 'Key words');
+        $posCorpo = strpos($html, 'conteudo-rico prose prose-xl');
+
+        $this->assertNotFalse($posResumo);
+        $this->assertNotFalse($posKeywords);
+        $this->assertNotFalse($posCorpo);
+        $this->assertTrue($posResumo < $posKeywords);
+        $this->assertTrue($posKeywords < $posCorpo);
+    }
+
+    public function test_pagina_do_artigo_exibe_titulo_referencias_igual_ao_pdf(): void
+    {
+        $usuario = User::factory()->create();
+
+        $artigo = Artigo::factory()->for($usuario, 'cadastrante')->create([
+            'titulo' => 'English article with REFERENCES heading',
+            'slug' => 'refs-heading-pdf',
+            'conteudo' => '<h2><strong>ACKNOWLEDGEMENTS</strong></h2><p>Thanks.</p>'
+                .'<h2><strong>AUTHORS\' CONTRIBUTION</strong></h2><p>JC wrote.</p>',
+            'titulo_referencias' => 'REFERENCES',
+            'status' => StatusArtigo::Publicado,
+            'publicado_em' => now()->subDay(),
+        ]);
+
+        $artigo->sincronizarReferencias([
+            'Lent H, Wygodzinsky P. Revision of the Triatominae. 1979.',
+        ]);
+
+        $this->withSession(['locale' => 'pt_BR'])
+            ->get(route('site.artigos.show', $artigo))
+            ->assertOk()
+            ->assertSeeText('REFERENCES')
+            ->assertDontSeeText('Referências');
+    }
+
+    public function test_pagina_do_artigo_infere_references_pelo_conteudo_ingles(): void
+    {
+        $usuario = User::factory()->create();
+
+        $artigo = Artigo::factory()->for($usuario, 'cadastrante')->create([
+            'titulo' => 'Legacy english article',
+            'slug' => 'refs-infer-en',
+            'conteudo' => '<h2><strong>ACKNOWLEDGEMENTS</strong></h2><p>Thanks to the referees.</p>',
+            'titulo_referencias' => null,
+            'status' => StatusArtigo::Publicado,
+            'publicado_em' => now()->subDay(),
+        ]);
+
+        $artigo->sincronizarReferencias(['Stanaway JD. The burden of Chagas disease. 2015.']);
+
+        $this->withSession(['locale' => 'pt_BR'])
+            ->get(route('site.artigos.show', $artigo))
+            ->assertOk()
+            ->assertSeeText('REFERENCES')
+            ->assertDontSeeText('Referências');
+    }
 }

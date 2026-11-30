@@ -137,4 +137,89 @@ TXT;
         $this->assertStringContainsString('<td>1811</td>', $html);
         $this->assertStringContainsString('<td>Toledo (3)</td>', $html);
     }
+
+    public function test_preserva_ecotope_hifen_e_dna_multilinha_nas_ultimas_colunas(): void
+    {
+        $texto = <<<'TXT'
+Genus
+Species
+Author
+Year
+Type locality
+Distribution
+Collection (Type)
+Ecotope
+DNA sequence
+Triatoma
+brailovskyi
+Martínez, Carcavallo & Pelaez
+1984
+Colima (31)
+Jalisco, Mexico
+Rodolfo Carcavallo Collection, Instituto Oswaldo Cruz, Rio de Janeiro, Brazil
+-
+Cytb, ITS-2
+carcavalloi
+Jurberg, Rocha & Lent
+1998
+Santana do Livramento (33)
+Rio Grande do Sul, Brazil
+Herman Lent Collection, Instituto Oswaldo Cruz, Rio de Janeiro, Brazil
+Under rocks
+Cytb, COI, COII,
+16S, 18S
+juazeirensis
+Costa & Felix
+2007
+Juazeiro (39)
+Bahia, Brazil
+Instituto Oswaldo Cruz Entomological Collection, Rio de Janeiro, Brazil
+-
+Cytb, ITS-1 ITS-2
+rosai
+Alevi
+et al.
+2020
+San Miguel (45)
+Corrientes, Argentina
+Dr. Jose Maria Soares Barata Triatominae Collection (CTJMSB) of the São Paulo State University
+Fallen trunks, tree holes, bromeliads, palm trees, in
+opossum holes and in dry cacti,
+and domiciliary ecotopes
+Cytb
+vandae
+Carcavallo, Jurberg, Rocha, Galvão, Noireau & Lent
+2002
+Itiquira (47)
+Mato Grosso, Brazil
+Rodolfo Carcavallo Collection, Instituto Oswaldo Cruz, Rio de Janeiro, Brazil
+Stone walls
+Cytb, COI, COII, 16S, 18S, 28S
+TXT;
+
+        $html = (new MontarHtmlTabelaDeTextoPdf)->dePaginas([$texto]);
+
+        $this->assertMatchesRegularExpression(
+            '/brailovskyi<\/em><\/td><td>[^<]*Martínez[^<]*<\/td><td>1984<\/td>.*?Brazil<\/td><td>-<\/td><td>Cytb, ITS-2<\/td>/is',
+            $html,
+        );
+        $this->assertMatchesRegularExpression(
+            '/carcavalloi<\/em>.*?Under rocks<\/td><td>Cytb, COI, COII, 16S, 18S<\/td>/is',
+            $html,
+        );
+        $this->assertMatchesRegularExpression(
+            '/juazeirensis<\/em>.*?Brazil<\/td><td>-<\/td><td>Cytb, ITS-1, ITS-2<\/td>/is',
+            $html,
+        );
+        $this->assertMatchesRegularExpression(
+            '/rosai<\/em>.*?Fallen trunks, tree holes, bromeliads, palm trees, in opossum holes and in dry cacti, and domiciliary ecotopes<\/td><td>Cytb<\/td>/is',
+            $html,
+        );
+        $this->assertMatchesRegularExpression(
+            '/vandae<\/em>.*?Stone walls<\/td><td>Cytb, COI, COII, 16S, 18S, 28S<\/td>/is',
+            $html,
+        );
+        $this->assertStringNotContainsString('> - Cytb', $html);
+        $this->assertStringNotContainsString('Brazil - Cytb', $html);
+    }
 }

@@ -44,8 +44,8 @@ class FormatarConteudoRicoComGemini
         $response = retry(
             times: 5,
             callback: function () use ($apiKey, $url, $prompt, $base64): Response {
-                $response = Http::timeout(240)
-                    ->connectTimeout(15)
+                $response = Http::timeout(900)
+                    ->connectTimeout(30)
                     ->withQueryParameters(['key' => $apiKey])
                     ->acceptJson()
                     ->post($url, [

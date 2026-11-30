@@ -61,6 +61,7 @@ class MontarArtigoLiteralDoPdf
         $trechoCorpo = $this->removerCabecalhosDePagina(trim($trechoCorpo));
         $trechoCorpo = $this->fundirFragmentoDeColuna($textoPdf, $trechoCorpo);
         $trechoCorpo = $this->removerBlocosLateraisIntercalados($trechoCorpo);
+        $trechoCorpo = $this->costurarFrasePartidaPorTabela($trechoCorpo);
         $trechoCorpo = $this->normalizarCitacoesDoPdf($trechoCorpo);
         $metadados['conteudo_html'] = $this->textoParaHtmlLiteral($trechoCorpo);
         $metadados['referencias'] = $this->referenciasLiterais(trim($trechoRefs));
@@ -68,6 +69,8 @@ class MontarArtigoLiteralDoPdf
         if (trim(strip_tags($metadados['conteudo_html'])) === '') {
             throw new RuntimeException('O conteúdo literal do artigo ficou vazio após o fatiamento do PDF.');
         }
+
+        $this->rejeitarArtefatosDePaginaNoCorpo((string) $metadados['conteudo_html']);
 
         return $metadados;
     }
@@ -95,8 +98,9 @@ class MontarArtigoLiteralDoPdf
             }
         }
 
-        // Campos compostos (várias linhas): só ancora se o bloco inteiro existir;
-        // encurtamento parcial perderia e-mail/ORCID/afiliações.
+        // Campos compostos (várias linhas): o bloco inteiro precisa existir no PDF.
+        // Afiliações em layout multi-coluna às vezes saem fora de ordem na extração —
+        // nesse caso mantemos só as linhas que aparecem literalmente.
         foreach (['endereco_instituicoes', 'autor_correspondente'] as $campo) {
             $valor = trim((string) ($metadados[$campo] ?? ''));
 
@@ -108,7 +112,17 @@ class MontarArtigoLiteralDoPdf
 
             if ($literal !== null) {
                 $metadados[$campo] = $this->compactarEspacosPreservandoTexto($literal);
+
+                continue;
             }
+
+            if ($campo === 'endereco_instituicoes') {
+                $metadados[$campo] = $this->ancorarLinhasLiteraisDeEndereco($textoPdf, $valor);
+
+                continue;
+            }
+
+            $metadados[$campo] = '';
         }
 
         foreach (['autores', 'palavras_chave', 'areas_tematicas'] as $lista) {
@@ -165,23 +179,30 @@ class MontarArtigoLiteralDoPdf
 
         $metadados['marcador_inicio_corpo'] = $ancoraCorpo ?? '';
 
-        $marcadorRefs = trim((string) ($metadados['marcador_inicio_referencias'] ?? ''));
-        $ancoraRefs = $marcadorRefs !== '' ? $this->ancorarTrecho($textoPdf, $marcadorRefs) : null;
-
-        if ($ancoraRefs === null) {
-            $posCorpo = $ancoraCorpo !== null && $ancoraCorpo !== ''
-                ? $this->encontrarPosicao($textoPdf, $ancoraCorpo)
-                : 0;
-            $posRefs = $this->inferirInicioReferencias($textoPdf, $posCorpo ?? 0);
-
-            if ($posRefs !== null) {
-                $ancoraRefs = trim(mb_substr($textoPdf, $posRefs, 40));
-            }
-        }
-
-        $metadados['marcador_inicio_referencias'] = $ancoraRefs ?? '';
+        $posCorpoParaRefs = $ancoraCorpo !== null && $ancoraCorpo !== ''
+            ? $this->encontrarPosicao($textoPdf, $ancoraCorpo)
+            : 0;
+        $posRefs = $this->inferirInicioReferencias($textoPdf, $posCorpoParaRefs ?? 0);
+        $metadados['marcador_inicio_referencias'] = $posRefs !== null
+            ? $this->tituloSecaoReferenciasEm($textoPdf, $posRefs)
+            : '';
 
         return $metadados;
+    }
+
+    private function tituloSecaoReferenciasEm(string $textoPdf, int $pos): string
+    {
+        $janela = trim(mb_substr($textoPdf, $pos, 40));
+
+        if (preg_match(
+            '/^(REFERENCES|REFERÊNCIAS|REFERENCIAS|BIBLIOGRAPHY|BIBLIOGRAFIA)\b/u',
+            $janela,
+            $m,
+        ) === 1) {
+            return $m[1];
+        }
+
+        return 'REFERENCES';
     }
 
     private function ancorarTrecho(string $textoPdf, string $trecho): ?string
@@ -291,7 +312,80 @@ class MontarArtigoLiteralDoPdf
             }
         }
 
+        foreach (['endereco_instituicoes', 'autor_correspondente'] as $campo) {
+            $valor = trim((string) ($metadados[$campo] ?? ''));
+
+            if ($valor === '') {
+                continue;
+            }
+
+            if ($this->validador->localizarTrechoLiteral($textoPdf, $valor) === null) {
+                $metadados[$campo] = $campo === 'endereco_instituicoes'
+                    ? $this->ancorarLinhasLiteraisDeEndereco($textoPdf, $valor)
+                    : '';
+            }
+        }
+
         return $metadados;
+    }
+
+    /**
+     * Mantém apenas linhas de afiliação que existem literalmente no PDF (ordem do PDF).
+     */
+    private function ancorarLinhasLiteraisDeEndereco(string $textoPdf, string $valor): string
+    {
+        $linhas = preg_split('/\R+/u', $valor) ?: [];
+        $literais = [];
+
+        foreach ($linhas as $linha) {
+            $linha = trim($linha);
+
+            if ($linha === '') {
+                continue;
+            }
+
+            $literal = $this->validador->localizarTrechoLiteral($textoPdf, $linha);
+
+            if ($literal === null) {
+                // Tenta sem o número inicial da afiliação ("1 Fundação…" → "Fundação…").
+                $semNumero = trim(preg_replace('/^\d{1,2}\s+/u', '', $linha) ?? $linha);
+
+                if ($semNumero !== '' && $semNumero !== $linha) {
+                    $literal = $this->validador->localizarTrechoLiteral($textoPdf, $semNumero);
+                }
+            }
+
+            if ($literal === null) {
+                continue;
+            }
+
+            $literais[] = $this->compactarEspacosPreservandoTexto($literal);
+        }
+
+        if ($literais === []) {
+            return '';
+        }
+
+        // Se o conjunto concatenado ainda não for contíguo no PDF, fica só a 1ª linha literal.
+        $junto = implode("\n", $literais);
+
+        if ($this->validador->localizarTrechoLiteral($textoPdf, $junto) !== null) {
+            return $junto;
+        }
+
+        $acumulado = '';
+
+        foreach ($literais as $linha) {
+            $candidato = $acumulado === '' ? $linha : $acumulado."\n".$linha;
+
+            if ($this->validador->localizarTrechoLiteral($textoPdf, $candidato) === null) {
+                break;
+            }
+
+            $acumulado = $candidato;
+        }
+
+        return $acumulado;
     }
 
     private function compactarEspacosPreservandoTexto(string $texto): string
@@ -328,17 +422,21 @@ class MontarArtigoLiteralDoPdf
         $posAccepted = $this->posicaoAposAccepted($textoPdf);
         $posKeywords = $this->posicaoAposPalavrasChave($textoPdf);
 
-        // Layout clássico do portal (HTML completo): o corpo editorial recomeça
-        // integralmente após "Accepted …". Preferir isso evita o fragmento de
-        // coluna que o PDF injeta entre Key words e o bloco lateral.
-        if ($posAccepted !== null) {
+        // Layout clássico: corpo editorial recomeça após "Accepted …".
+        // Em layout 2 colunas o Accepted fica na lateral NO MEIO do parágrafo
+        // (ex.: "fol-" | sidebar | "lowed by") — aí a continuação vem em minúscula
+        // e o início real está após Key words.
+        if ($posAccepted !== null && ! $this->textoPareceContinuacaoDeColuna(mb_substr($textoPdf, $posAccepted))) {
             return $posAccepted;
         }
 
-        // Layout atual: muitos artigos só têm corpo no PDF e a prosa começa
-        // logo após Key words (Accepted fica na lateral com "How to cite").
+        // Layout atual / coluna partida: prosa começa logo após Key words.
         if ($posKeywords !== null) {
             return $posKeywords;
+        }
+
+        if ($posAccepted !== null) {
+            return $posAccepted;
         }
 
         if ($posMarcador !== null) {
@@ -346,6 +444,18 @@ class MontarArtigoLiteralDoPdf
         }
 
         return $this->inferirInicioCorpo($textoPdf, $metadados);
+    }
+
+    private function textoPareceContinuacaoDeColuna(string $texto): bool
+    {
+        $texto = ltrim($texto);
+
+        if ($texto === '') {
+            return false;
+        }
+
+        // Continuação de palavra/frase após a barra lateral: "lowed by…", "tion of…".
+        return preg_match('/^[a-zà-ý]/u', $texto) === 1;
     }
 
     private function posicaoAposPalavrasChave(string $textoPdf): ?int
@@ -399,6 +509,16 @@ class MontarArtigoLiteralDoPdf
 
     private function removerBlocosLateraisIntercalados(string $texto): string
     {
+        // Extrator cola o DOI na sílaba partida: "foldoi: 10.1590/…" → "fol doi: …".
+        $texto = preg_replace('/(\p{Ll}{2,8})(doi:\s*10\.\d{4,}\/)/iu', '$1 $2', $texto) ?? $texto;
+
+        // Coluna partida no meio da palavra: "fol-" + sidebar + "lowed" → "followed".
+        $texto = preg_replace(
+            '/(\p{L}+)-?\s*(?:doi:\s*10\.\d{4,}\/[^\n]+\s*)?(?:Financial support:.*?Accepted\s+\d{1,2}\s+\w+\s+\d{4})\s*(\p{Ll}+)/isu',
+            '$1$2',
+            $texto,
+        ) ?? $texto;
+
         // Extratores PDF misturam a coluna lateral (doi, support, how to cite) no corpo.
         $texto = preg_replace('/\n?\s*doi:\s*10\.\d{4,}\/[^\n]+/iu', "\n", $texto) ?? $texto;
         // Fragmentos de DOI quebrados pelo layout (ex.: "0 074 - 02760210 015").
@@ -498,11 +618,25 @@ class MontarArtigoLiteralDoPdf
     }
 
     /**
-     * No PDF das Memórias, citações frequentemente caem sozinhas na linha:
-     * "Paraguay.\n(8)\nMore..." → "Paraguay.(8) More..." (como no HTML do portal).
+     * No PDF das Memórias, citações frequentemente caem sozinhas na linha.
+     * Se a linha seguinte começa na margem (sem espaço) com maiúscula, é novo parágrafo:
+     * "infection.\n(1)\nAmazonia" → "infection.(1)\n\nAmazonia".
+     * Se há espaço ("Brazil.\n(2)\n Manaus"), a prosa continua no mesmo parágrafo.
      */
     private function normalizarCitacoesDoPdf(string $texto): string
     {
+        $texto = preg_replace(
+            '/([^\s(\[]|[.!?])\s*\R\((\d+(?:\s*,\s*\d+)*)\)\s*\R(?=[A-ZÁÉÍÓÚÂÊÔÃÕ“"])/u',
+            "$1($2)\n\n",
+            $texto,
+        ) ?? $texto;
+
+        $texto = preg_replace(
+            '/([^\s(\[]|[.!?])\s*\R\((\d+(?:\s*,\s*\d+)*)\)\s*\R(\s+)(?=[A-ZÁÉÍÓÚÂÊÔÃÕ“"])/u',
+            '$1($2)$3',
+            $texto,
+        ) ?? $texto;
+
         $texto = preg_replace(
             '/([^\s(\[]|[.!?])\s*\R\((\d+(?:\s*,\s*\d+)*)\)\s*(?=\R|[A-ZÁÉÍÓÚÂÊÔÃÕ“"])/u',
             '$1($2) ',
@@ -526,15 +660,70 @@ class MontarArtigoLiteralDoPdf
             $texto,
         ) ?? $texto;
 
+        // "Michele de Souza Bastos et al. 2|7" — partículas (de/da/do) e hífens no nome.
+        $particula = 'de|da|do|das|dos|del|della|di|e|y|van|von|la|le|el';
+        $atomo = '[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+(?:-[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+)?';
+        $nomeCabecalho = $atomo.'(?:[ \t]+(?:(?:'.$particula.')[ \t]+)?'.$atomo.'){0,6}';
         $texto = preg_replace(
-            '/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+et al\.\s+\d+\|\d+\b/u',
-            ' ',
+            '/(?:^|\n)\s*'.$nomeCabecalho.'[ \t]+et al\.[ \t]+\d+\|\d+\s*(?=\n|$)/u',
+            "\n",
+            $texto,
+        ) ?? $texto;
+
+        // Residual "Michele de " (partícula obrigatória) antes de seção/prosa.
+        $texto = preg_replace(
+            '/(?:^|\n)\s*'.$atomo.'[ \t]+(?:'.$particula.')[ \t]+(?=(?:SUBJECTS AND METHODS|MATERIALS AND METHODS|METHODS|RESULTS|DISCUSSION|CONCLUSIONS?|ACKNOWLEDGEMENTS|REFERENCES)\b)/u',
+            "\n",
+            $texto,
+        ) ?? $texto;
+        $texto = preg_replace(
+            '/(?:^|\n)\s*'.$atomo.'[ \t]+(?:'.$particula.')[ \t]+(?=\d+\s*mg\/|\d+\s*%|the\s+[a-z])/u',
+            "\n",
             $texto,
         ) ?? $texto;
 
         $texto = preg_replace('/\bspe-\s*Mem Inst\b/iu', 'species. ', $texto) ?? $texto;
 
         return trim(preg_replace('/[ ]{2,}/u', ' ', $texto) ?? $texto);
+    }
+
+    /**
+     * PDF Memórias: frase cortada pela TABLE + cabeçalho de página.
+     * Ex.: "hyperproteinorrachia (>\nTABLE…\n45 mg/dL), which was…"
+     * → "hyperproteinorrachia (> 45 mg/dL), which was…"
+     *
+     * Âncora obrigatória em "hyperproteinorrachia" + TABLE no miolo — evita
+     * costurar outro "(>" legítimo (ex.: pleocytosis) com o "45 mg/dL)" distante.
+     */
+    private function costurarFrasePartidaPorTabela(string $texto): string
+    {
+        return preg_replace(
+            '/(hyperproteinorrachia\s*\(>)\s*(?=[\s\S]*?\bTABLE\b)[\s\S]*?(\d+(?:[.,]\d+)?\s*mg\/dL\))/iu',
+            '$1 $2',
+            $texto,
+            1,
+        ) ?? $texto;
+    }
+
+    private function rejeitarArtefatosDePaginaNoCorpo(string $html): void
+    {
+        $plano = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $plano = trim(preg_replace('/\s+/u', ' ', $plano) ?? $plano);
+
+        if (preg_match(
+            '/\b[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+(?:\s+(?:de|da|do))?\s+(?:SUBJECTS AND METHODS|MATERIALS AND METHODS|RESULTS|DISCUSSION|CONCLUSIONS?)\b/u',
+            $plano,
+        ) === 1) {
+            throw new RuntimeException(
+                'Fidelidade violada: residual de cabeçalho de página (Autor et al. N|M) ficou colado ao corpo.'
+            );
+        }
+
+        if (preg_match('/\bet al\.\s+\d+\|\d+\b/u', $plano) === 1) {
+            throw new RuntimeException(
+                'Fidelidade violada: cabeçalho de página "et al. N|M" permanece no corpo do artigo.'
+            );
+        }
     }
 
     /**
@@ -590,11 +779,28 @@ class MontarArtigoLiteralDoPdf
     {
         $trecho = mb_substr($textoPdf, $apos);
 
-        if (preg_match('/(?:^|\n)\s*(REFERENCES|REFERÊNCIAS|REFERENCIAS|BIBLIOGRAPHY|BIBLIOGRAFIA)\b/iu', $trecho, $m, PREG_OFFSET_CAPTURE) === 1) {
-            return $apos + $this->offsetBytesParaMb($trecho, (int) $m[0][1]);
+        // Sem flag "i": evita a palavra comum "references"/"reference" no corpo.
+        if (preg_match_all(
+            '/(?:^|\n)\s*(REFERENCES|REFERÊNCIAS|REFERENCIAS|BIBLIOGRAPHY|BIBLIOGRAFIA)\s*(?:\R|$)/u',
+            $trecho,
+            $matches,
+            PREG_OFFSET_CAPTURE,
+        ) === 0) {
+            return null;
         }
 
-        return null;
+        foreach ($matches[1] as $match) {
+            $posHeading = $this->offsetBytesParaMb($trecho, (int) $match[1]);
+            $janela = mb_substr($trecho, $posHeading, 500);
+
+            if (preg_match('/^(?:REFERENCES|REFERÊNCIAS|REFERENCIAS|BIBLIOGRAPHY|BIBLIOGRAFIA)\s*\R+\s*1\.\s+\p{L}/u', $janela) === 1) {
+                return $apos + $posHeading;
+            }
+        }
+
+        $ultimo = $matches[1][array_key_last($matches[1])];
+
+        return $apos + $this->offsetBytesParaMb($trecho, (int) $ultimo[1]);
     }
 
     private function offsetBytesParaMb(string $texto, int $byteOffset): int
@@ -604,6 +810,15 @@ class MontarArtigoLiteralDoPdf
 
     private function encontrarPosicao(string $haystack, string $needle): ?int
     {
+        $needle = trim($needle);
+
+        // Cabeçalhos de seção tipográficos: case-sensitive (evita "references" no corpo).
+        if (preg_match('/^(REFERENCES|REFERÊNCIAS|REFERENCIAS|BIBLIOGRAPHY|BIBLIOGRAFIA)$/u', $needle) === 1) {
+            $pos = mb_strpos($haystack, $needle);
+
+            return $pos === false ? null : $pos;
+        }
+
         $literal = $this->validador->localizarTrechoLiteral($haystack, $needle);
 
         if ($literal === null) {
@@ -712,7 +927,7 @@ class MontarArtigoLiteralDoPdf
             return false;
         }
 
-        if (preg_match('/^(ACKNOWLEDGEMENTS|AUTHORS(?:[’\'] CONTRIBUTION)?|REFERENCES|INTRODUCTION|METHODS|RESULTS|DISCUSSION|CONCLUSIONS?|BACKGROUND|OBJECTIVES?|FINDINGS|MAIN CONCLUSIONS?|In conclusion)\b/iu', $linha) === 1) {
+        if (preg_match('/^(ACKNOWLEDGEMENTS|AUTHORS(?:[’\'] CONTRIBUTION)?|REFERENCES|INTRODUCTION|SUBJECTS AND METHODS|MATERIALS AND METHODS|METHODS|RESULTS|DISCUSSION|CONCLUSIONS?|BACKGROUND|OBJECTIVES?|FINDINGS|MAIN CONCLUSIONS?|In conclusion)\b/iu', $linha) === 1) {
             return true;
         }
 

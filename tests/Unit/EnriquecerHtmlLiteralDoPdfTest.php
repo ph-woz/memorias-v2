@@ -275,6 +275,41 @@ class EnriquecerHtmlLiteralDoPdfTest extends TestCase
         $this->assertSame(1, substr_count($deHtml, '<em>Triatoma infestans</em>'));
     }
 
+    public function test_polir_campo_rico_separa_abstract_estruturado_em_paragrafos(): void
+    {
+        $resumo = 'BACKGROUND Amazon, the largest tropical forest of the world, has suffered from dengue outbreaks since 1998. '
+            .'Cerebrospinal fluid (CSF) of patients was studied using molecular methods. '
+            .'OBJECTIVE To evaluate the importance of CSF investigation in patients with acute dengue virus (DENV) infection of CNS. '
+            .'METHODS CSF samples of 700 patients were analysed by reverse transcription polymerase chain reaction (RT-PCR). '
+            .'FINDINGS DENV infection was detected in 4.3% of the CSF samples; 85.7% by DENV IgM. '
+            .'CONCLUSIONS We found intense inflammatory CSF that is unusual in CNS disorders caused by dengue infection.';
+
+        $resultado = (new EnriquecerHtmlLiteralDoPdf)->polirCampoRico($resumo);
+
+        $this->assertSame(5, substr_count($resultado, '<p>'));
+        $this->assertStringContainsString('<p><strong>BACKGROUND</strong> Amazon', $resultado);
+        $this->assertStringContainsString('<p><strong>OBJECTIVE</strong> To evaluate', $resultado);
+        $this->assertStringContainsString('<p><strong>METHODS</strong> CSF samples', $resultado);
+        $this->assertStringContainsString('<p><strong>FINDINGS</strong> DENV infection', $resultado);
+        $this->assertStringContainsString('<p><strong>CONCLUSIONS</strong> We found', $resultado);
+        $this->assertStringNotContainsString('methods. OBJECTIVE', $resultado);
+    }
+
+    public function test_polir_campo_rico_reparte_abstract_ja_envolvido_em_um_unico_p(): void
+    {
+        $html = '<p>BACKGROUND Amazon forest has suffered from dengue outbreaks since 1998. '
+            .'OBJECTIVE To evaluate CSF investigation. '
+            .'METHODS Samples were analysed. '
+            .'FINDINGS DENV was detected. '
+            .'CONCLUSIONS CSF examination is important.</p>';
+
+        $resultado = (new EnriquecerHtmlLiteralDoPdf)->polirCampoRico($html);
+
+        $this->assertSame(5, substr_count($resultado, '<p>'));
+        $this->assertStringContainsString('<strong>BACKGROUND</strong>', $resultado);
+        $this->assertStringContainsString('<strong>CONCLUSIONS</strong>', $resultado);
+    }
+
     public function test_nao_abre_paragrafo_novo_apos_chamada_table(): void
     {
         $html = '<p>'.str_repeat('Triatomine species described after 1979 were recorded in several countries. ', 8)
@@ -349,38 +384,141 @@ class EnriquecerHtmlLiteralDoPdfTest extends TestCase
         $this->assertStringContainsString('T. dimidiata</em> (Latreille, 1811)', $resultado);
     }
 
-    public function test_reune_frase_cortada_e_reposiciona_tabela_apos_table_figure(): void
+    public function test_mantem_ordem_pdf_frase_cortada_depois_tabela_depois_continuacao(): void
     {
         $tabela = '<div class="tabela-pdf-scroll"><table><caption>TABLE I</caption>'
             .'<thead><tr><th>Genus</th><th>Species</th></tr></thead>'
             .'<tbody><tr><td>Alberprosenia</td><td>malheiroi</td></tr></tbody></table></div>';
 
         $html = '<p>Twenty-one taxa belong to Triatoma and the numbers varied from one to two in each one (Table, Figure).</p>'
-            .'<p>Twenty-one of the 47 new taxa belong to the genus Triatoma.</p>'
+            .'<p>Valid species and the importance of integrative analysis</p>'
+            .'<p>Rhodnius amazonicus Almeida, Santos & Sposina, 1973 are triatomines of rare occurrence.</p>'
             .'<p>Variety of ecotopes and the challenges of the control programs</p>'
             .'<p>In addition to the domiciliary infestation, it is important to mention the vector control '
             .'programs are not strongly supported by governmental institutions or are</p>'
+            .'<p>Distributional map of the 46 Triatominae species. Numbers represent the type localities listed in the table. '
+            .'almost inexistent in some of the endemic countries.<sup>(98)</sup> Another major obstacle remains.</p>'
+            .'<p>Furthermore, there are difficulties in implementing continuous vector control.</p>'
+            .'<p>keep human populations free of Chagas disease.<sup>(108)</sup></p>'
             .$tabela
-            .'<p>Numbers represent the type localities listed in the table. almost inexistent in some of the '
-            .'endemic countries.<sup>(98)</sup></p>'
-            .'<p>Furthermore, there are difficulties in implementing continuous vector control.</p>';
+            .'<p style="text-align:center"><img src="/storage/artigos/conteudo/x/fig-1.jpg" alt="fig-1"></p>';
 
         $resultado = (new EnriquecerHtmlLiteralDoPdf)->garantirTabelaHtml($html, []);
 
-        $this->assertStringContainsString(
-            'governmental institutions or are almost inexistent in some of the endemic countries',
+        $this->assertMatchesRegularExpression(
+            '/governmental institutions or are<\/p>\s*<div class="tabela-pdf-scroll">/is',
             $resultado,
         );
-        $this->assertStringNotContainsString('institutions or are</p>', $resultado);
+        $this->assertMatchesRegularExpression(
+            '/<\/table><\/div>\s*<p[^>]*>.*?Numbers represent the type localities listed in the table\.<\/p>\s*'
+            .'<p>almost inexistent in some of the endemic countries/is',
+            $resultado,
+        );
         $this->assertStringNotContainsString('Numbers represent the type localities listed in the table. almost', $resultado);
+        $this->assertStringNotContainsString('Chagas disease.<sup>(108)</sup></p><div class="tabela-pdf-scroll">', $resultado);
 
-        $posChamada = stripos($resultado, '(Table, Figure)');
+        $posGov = stripos($resultado, 'governmental institutions or are');
         $posTabela = stripos($resultado, '<table');
-        $posInaddition = stripos($resultado, 'In addition to the domiciliary');
-        $this->assertNotFalse($posChamada);
+        $posAlmost = stripos($resultado, 'almost inexistent');
+        $posChagas = stripos($resultado, 'Chagas disease');
+        $posImg = stripos($resultado, 'fig-1.jpg');
+        $posValid = stripos($resultado, 'Valid species');
+
+        $this->assertNotFalse($posGov);
         $this->assertNotFalse($posTabela);
-        $this->assertNotFalse($posInaddition);
-        $this->assertLessThan($posTabela, $posChamada); // PHPUnit: actual < expected → chamada < tabela
-        $this->assertLessThan($posInaddition, $posTabela);
+        $this->assertNotFalse($posAlmost);
+        $this->assertNotFalse($posImg);
+        $this->assertNotFalse($posValid);
+        $this->assertLessThan($posTabela, $posGov);
+        $this->assertLessThan($posAlmost, $posTabela);
+        $this->assertLessThan($posTabela, $posValid);
+        $this->assertLessThan($posImg, $posTabela);
+        $this->assertLessThan($posChagas, $posTabela);
+    }
+
+    public function test_nao_engole_subtitulo_apos_chamada_table_e_mantem_texto_antes_das_figuras(): void
+    {
+        $html = '<p>do not appear to be capable of changing the epidemiology or the currently known '
+            .'T. cruzi transmission profiles to human populations (Table).</p>'
+            .'<p>Valid species and the importance of integrative analysis</p>'
+            .'<p>Rhodnius amazonicus Almeida, Santos & Sposina, 1973 and R. zeledoni Jurberg Rocha '
+            .'& Galvão, 2009 are triatomines of rare occurrence, recorded in the north and northeastern Brazil.</p>'
+            .'<h2><strong>REFERENCES</strong></h2>';
+
+        $resultado = (new EnriquecerHtmlLiteralDoPdf)->polir($html, [
+            [
+                'path' => 'artigos/conteudo/x/fig-flate-1.jpg',
+                'url' => '/storage/artigos/conteudo/x/fig-flate-1.jpg',
+                'alt' => 'fig-flate-1',
+            ],
+        ], [
+            'Valid species and the importance of integrative analysis',
+        ]);
+
+        $this->assertMatchesRegularExpression(
+            '/\(Table\)\.\s*<\/p>\s*<p><strong>Valid species and the importance of integrative analysis<\/strong><\/p>/u',
+            $resultado,
+        );
+        $this->assertDoesNotMatchRegularExpression(
+            '/\(Table\)\.\s*<strong>Valid species/u',
+            $resultado,
+        );
+
+        $posValid = stripos($resultado, 'Valid species and the importance of integrative analysis');
+        $posRhodnius = stripos($resultado, 'Rhodnius amazonicus');
+        $posImg = stripos($resultado, 'fig-flate-1.jpg');
+
+        $this->assertNotFalse($posValid);
+        $this->assertNotFalse($posRhodnius);
+        $this->assertNotFalse($posImg);
+        $this->assertLessThan($posRhodnius, $posValid);
+        $this->assertLessThan($posImg, $posRhodnius);
+    }
+
+    public function test_tabela_fica_antes_das_imagens_e_depois_do_texto_da_secao(): void
+    {
+        $tabela = '<div class="tabela-pdf-scroll"><table><caption>TABLE I</caption>'
+            .'<thead><tr><th>Type locality</th><th>Distribution</th></tr></thead>'
+            .'<tbody><tr><td>Jacundá</td><td>Pará, Brazil</td></tr></tbody></table></div>';
+
+        $html = '<p>profiles to human populations (Table).</p>'
+            .'<p>Valid species and the importance of integrative analysis</p>'
+            .'<p>Rhodnius amazonicus Almeida, Santos & Sposina, 1973 are triatomines of rare occurrence.</p>'
+            .'<p style="text-align:center"><img src="/storage/artigos/conteudo/x/fig-flate-1.jpg" alt="fig-flate-1"></p>'
+            .'<h2><strong>REFERENCES</strong></h2>';
+
+        $resultado = (new EnriquecerHtmlLiteralDoPdf)->garantirTabelaHtml($html, [], $tabela);
+
+        $posValid = stripos($resultado, 'Valid species and the importance of integrative analysis');
+        $posRhodnius = stripos($resultado, 'Rhodnius amazonicus');
+        $posTabela = stripos($resultado, '<table');
+        $posImg = stripos($resultado, 'fig-flate-1.jpg');
+
+        $this->assertNotFalse($posValid);
+        $this->assertNotFalse($posRhodnius);
+        $this->assertNotFalse($posTabela);
+        $this->assertNotFalse($posImg);
+        $this->assertLessThan($posRhodnius, $posValid);
+        $this->assertLessThan($posTabela, $posRhodnius);
+        $this->assertLessThan($posImg, $posTabela);
+    }
+
+    public function test_tabela_antecede_imagens_mesmo_sem_frase_cortada(): void
+    {
+        $tabela = '<div class="tabela-pdf-scroll"><table><caption>TABLE I</caption>'
+            .'<thead><tr><th>Type locality</th></tr></thead><tbody><tr><td>Jacundá</td></tr></tbody></table></div>';
+
+        $html = '<p>Complete sentence about vectors ends here.</p>'
+            .'<p>Another complete paragraph about epidemiology.</p>'
+            .$tabela
+            .'<p style="text-align:center"><img src="/storage/x.jpg" alt="fig"></p>';
+
+        $resultado = (new EnriquecerHtmlLiteralDoPdf)->garantirTabelaHtml($html, []);
+
+        $posTabela = stripos($resultado, '<table');
+        $posImg = stripos($resultado, 'x.jpg');
+        $this->assertNotFalse($posTabela);
+        $this->assertNotFalse($posImg);
+        $this->assertLessThan($posImg, $posTabela);
     }
 }

@@ -79,6 +79,142 @@ TXT;
         $this->assertSame('REFERENCES', $resultado['marcador_inicio_referencias']);
     }
 
+    public function test_titulo_para_antes_de_autores_com_particulas(): void
+    {
+        $texto = <<<'TXT'
+Mem Inst Oswaldo Cruz, Rio de Janeiro, Vol. 114: e180450, 2019 1|7online | memorias.ioc.fiocruz.br
+ORIGINAL ARTICLE
+Importance of cerebrospinal fluid investigation
+during dengue infection in Brazilian Amazonia Region
+Michele de Souza Bastos
+1
+/
++
+, Valquiria do Carmo Alves Martins
+2
+, Natália Lessa da Silva
+1
+, Samya Jezine
+1
+, Marzia Puccioni-Sohler
+3
+1
+Fundação de Medicina Tropical Dr Heitor Vieira Dourado, Manaus, AM, Brasil
+2
+Fundação Centro de Controle de Oncologia do Estado do Amazonas, Manaus, AM, Brasil
+3
+Universidade Federal do Estado do Rio de Janeiro, Rio de Janeiro, RJ, Brasil
+BACKGROUND Amazon, the largest tropical forest of the world, has suffered from dengue outbreaks since 1998.
+OBJECTIVE To evaluate the importance of CSF investigation.
+METHODS CSF samples of 700 patients were analysed.
+FINDINGS DENV infection was detected in 4.3% of the CSF samples.
+Key words: dengue - cerebrospinal fluid - Amazonia
+doi: 10.1590/0074-02760180450
+TXT;
+
+        $resultado = (new HeuristicaMetadadosPdfMemorias)->completar($texto, []);
+
+        $this->assertSame(
+            'Importance of cerebrospinal fluid investigation during dengue infection in Brazilian Amazonia Region',
+            $resultado['titulo'],
+        );
+        $this->assertStringNotContainsString('Michele', $resultado['titulo']);
+        $this->assertStringNotContainsString('Bastos', $resultado['titulo']);
+        $this->assertSame('importance-of-cerebrospinal-fluid-investigation-during-dengue-infection-in-brazilian-amazonia-region', $resultado['slug']);
+        $this->assertSame([
+            ['nome' => 'Michele de Souza Bastos', 'marcadores' => '1/+'],
+            ['nome' => 'Valquiria do Carmo Alves Martins', 'marcadores' => '2'],
+            ['nome' => 'Natália Lessa da Silva', 'marcadores' => '1'],
+            ['nome' => 'Samya Jezine', 'marcadores' => '1'],
+            ['nome' => 'Marzia Puccioni-Sohler', 'marcadores' => '3'],
+        ], $resultado['autores']);
+        $this->assertSame(['dengue', 'cerebrospinal fluid', 'Amazonia'], $resultado['palavras_chave']);
+    }
+
+    public function test_extrai_doi_mesmo_quando_cola_na_silaba_da_coluna(): void
+    {
+        $texto = <<<'TXT'
+REVIEW
+Importance of cerebrospinal fluid investigation during dengue infection in Brazilian Amazonia Region
+Michele de Souza Bastos
+1
+Key words: flavivirus - cerebrospinal fluid
+The population has suffered due to several dengue outbreaks with the introduction of DENV-1 in 1998, foldoi: 10.1590/0074-02760180450
+Financial support: CNPq.
+Accepted 21 November 2018
+lowed by DENV-2 in 2001.
+Despite the great achievements in controlling dengue remain as a public health challenge for amazonian populations.
+TXT;
+
+        $resultado = (new HeuristicaMetadadosPdfMemorias)->completar($texto, []);
+
+        $this->assertSame('10.1590/0074-02760180450', $resultado['doi']);
+    }
+
+    public function test_extrai_key_words_em_mais_de_uma_linha(): void
+    {
+        $texto = <<<'TXT'
+CONCLUSIONS CSF examination is an important diagnostic support tool.
+Key words: flavivirus - cerebrospinal fluid -
+dengue virus - immunoglobulin IgM - meningitis/encephalitis
+doi: 10.1590/0074-02760180450
+Dengue virus (DENV) is a sense stranded RNA virus, belonging to genus Flavivirus.
+TXT;
+
+        $resultado = (new HeuristicaMetadadosPdfMemorias)->completar($texto, [
+            'titulo' => 'Importance of cerebrospinal fluid investigation during dengue infection',
+        ]);
+
+        $this->assertSame([
+            'flavivirus',
+            'cerebrospinal fluid',
+            'dengue virus',
+            'immunoglobulin IgM',
+            'meningitis/encephalitis',
+        ], $resultado['palavras_chave']);
+        $this->assertSame(
+            'flavivirus, cerebrospinal fluid, dengue virus, immunoglobulin IgM, meningitis/encephalitis',
+            $resultado['seo_palavras_chave'],
+        );
+    }
+
+    public function test_corrige_titulo_que_ja_veio_com_autores_misturados(): void
+    {
+        $texto = <<<'TXT'
+ORIGINAL ARTICLE
+Importance of cerebrospinal fluid investigation
+during dengue infection in Brazilian Amazonia Region
+Michele de Souza Bastos
+1
+/
++
+, Valquiria do Carmo Alves Martins
+2
+1
+Fundação de Medicina Tropical Dr Heitor Vieira Dourado, Manaus, AM, Brasil
+BACKGROUND Amazon forest has suffered from dengue outbreaks since 1998.
+OBJECTIVE To evaluate CSF investigation.
+METHODS CSF samples were analysed.
+FINDINGS DENV was detected.
+Key words: dengue - cerebrospinal fluid
+doi: 10.1590/0074-02760180450
+TXT;
+
+        $resultado = (new HeuristicaMetadadosPdfMemorias)->completar($texto, [
+            'titulo' => 'Importance of cerebrospinal fluid investigation during dengue infection in Brazilian Amazonia Region Michele de Souza Bastos 1 / + , Valquiria do Carmo Alves Martins 2',
+            'slug' => 'importance-of-cerebrospinal-fluid-investigation-during-dengue-infection-in-brazilian-amazonia-region-michele-de-souza-bastos-1',
+        ]);
+
+        $this->assertSame(
+            'Importance of cerebrospinal fluid investigation during dengue infection in Brazilian Amazonia Region',
+            $resultado['titulo'],
+        );
+        $this->assertSame(
+            'importance-of-cerebrospinal-fluid-investigation-during-dengue-infection-in-brazilian-amazonia-region',
+            $resultado['slug'],
+        );
+    }
+
     public function test_fundir_marcadores_quando_gemini_retorna_nomes_sem_indices(): void
     {
         $texto = <<<'TXT'
