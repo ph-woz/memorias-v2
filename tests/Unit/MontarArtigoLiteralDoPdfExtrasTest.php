@@ -182,6 +182,38 @@ class MontarArtigoLiteralDoPdfExtrasTest extends TestCase
         $this->assertStringContainsString('Study design, population and period', $plano);
     }
 
+    public function test_remove_cabecalho_editorial_sem_et_al_colado_na_prosa(): void
+    {
+        $texto = "Some remarks on peer review and preprints\n"
+            ."Adeilton Alves Brandão\n"
+            ."doi: 10.1590/0074-02760230001\n"
+            ."In 2013 the biomedical research community saw the birth of its first preprint server, the bioRxiv.\n"
+            .str_repeat(' Continuacao fiel do texto do autor sobre peer review e preprints.', 14)
+            ." journals have lost the monopolistic function of first hand disseminator of scientific evidence.\n"
+            ."Adeilton Alves Brand?o 2|2\n"
+            ."Action (b) is obvious from the open science perspective: readers should know who has evaluated that manuscript.\n"
+            .str_repeat(' Continuacao fiel do texto do autor sobre peer review e preprints.', 10)
+            ."\nAdeilton Alves Brandão | Editor in chief\n"
+            ."Corresponding author: adeilton.brandao@fiocruz.br\n"
+            ."Accepted 06 June 2023\n"
+            ."REFERENCES\n1. Baldwin M. Credibility. 2015.";
+
+        $resultado = (new MontarArtigoLiteralDoPdf)->montar($texto, [
+            'titulo' => 'Some remarks on peer review and preprints',
+            'doi' => '10.1590/0074-02760230001',
+            'autores' => [['nome' => 'Adeilton Alves Brandão', 'marcadores' => null]],
+            'marcador_inicio_corpo' => 'In 2013 the biomedical research community saw the birth',
+            'marcador_inicio_referencias' => 'REFERENCES',
+        ]);
+
+        $plano = html_entity_decode(strip_tags((string) $resultado['conteudo_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $this->assertStringNotContainsString('2|2', $plano);
+        $this->assertStringNotContainsString('Brand?o 2|2', $plano);
+        $this->assertStringContainsString('Action (b) is obvious from the open science perspective', $plano);
+        $this->assertStringContainsString('monopolistic function of first hand disseminator', $plano);
+    }
+
     public function test_respeita_paragrafos_com_sidebar_no_meio_da_coluna(): void
     {
         $texto = "Titulo Exato Dengue CSF\nMichele de Souza Bastos\n"

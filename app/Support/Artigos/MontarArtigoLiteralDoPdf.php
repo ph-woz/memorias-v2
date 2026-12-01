@@ -669,12 +669,39 @@ class MontarArtigoLiteralDoPdf
         ) ?? $texto;
 
         // "Michele de Souza Bastos et al. 2|7" — partículas (de/da/do) e hífens no nome.
+        // "Adeilton Alves Brandão 2|2" / "Brand?o 2|2" (EDITORIAL sem "et al.").
         $particula = 'de|da|do|das|dos|del|della|di|e|y|van|von|la|le|el';
-        $atomo = '[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+(?:-[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+)?';
+        $atomo = '[A-ZÁÉÍÓÚÂÊÔÃÕÇ](?:[a-záéíóúâêôãõç]|\\?)+(?:-[A-ZÁÉÍÓÚÂÊÔÃÕÇ](?:[a-záéíóúâêôãõç]|\\?)+)?';
         $nomeCabecalho = $atomo.'(?:[ \t]+(?:(?:'.$particula.')[ \t]+)?'.$atomo.'){0,6}';
         $texto = preg_replace(
             '/(?:^|\n)\s*'.$nomeCabecalho.'[ \t]+et al\.[ \t]+\d+\|\d+\s*(?=\n|$)/u',
             "\n",
+            $texto,
+        ) ?? $texto;
+
+        // Cabeçalho sem "et al.": "Adeilton Alves Brandão 2|2" (linha própria).
+        $texto = preg_replace(
+            '/(?:^|\n)\s*'.$nomeCabecalho.'[ \t]+\d+\|\d+\s*(?=\n|$)/u',
+            "\n",
+            $texto,
+        ) ?? $texto;
+
+        // Ordem invertida no extrator: "2|2 Adeilton Alves Brandão".
+        $texto = preg_replace(
+            '/(?:^|\n)\s*\d+\|\d+[ \t]+'.$nomeCabecalho.'\s*(?=\n|$)/u',
+            "\n",
+            $texto,
+        ) ?? $texto;
+
+        // Cabeçalho colado no fluxo (sem quebra): "...evidence. Adeilton Alves Brand?o 2|2 Action (b)".
+        $texto = preg_replace(
+            '/(?<=[.!?…"”\)])\s*'.$nomeCabecalho.'[ \t]+\d+\|\d+\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/u',
+            ' ',
+            $texto,
+        ) ?? $texto;
+        $texto = preg_replace(
+            '/(?<=[.!?…"”\)])\s*\d+\|\d+[ \t]+'.$nomeCabecalho.'\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/u',
+            ' ',
             $texto,
         ) ?? $texto;
 
@@ -730,6 +757,16 @@ class MontarArtigoLiteralDoPdf
         if (preg_match('/\bet al\.\s+\d+\|\d+\b/u', $plano) === 1) {
             throw new RuntimeException(
                 'Fidelidade violada: cabeçalho de página "et al. N|M" permanece no corpo do artigo.'
+            );
+        }
+
+        // EDITORIAL: "Adeilton Alves Brandão 2|2" / "Brand?o 2|2" colado na prosa.
+        if (preg_match(
+            '/\b[A-ZÁÉÍÓÚÂÊÔÃÕÇ](?:[a-záéíóúâêôãõç]|\\?)+(?:\s+(?:de|da|do|das|dos|del|di|e|y|van|von)?\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ](?:[a-záéíóúâêôãõç]|\\?)+){1,5}\s+\d+\|\d+\b/u',
+            $plano,
+        ) === 1) {
+            throw new RuntimeException(
+                'Fidelidade violada: cabeçalho de página "Autor N|M" permanece no corpo do artigo.'
             );
         }
     }
