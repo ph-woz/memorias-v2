@@ -23,7 +23,7 @@ class FormatarTabelaPdfComGemini
     public function montar(
         string $caminhoPdfPublico,
         array $textosPaginasTabela,
-        string $model = 'gemini-2.5-pro',
+        string $model = 'gemini-3.5-flash-lite',
     ): string {
         if ($textosPaginasTabela === []) {
             return '';
@@ -35,13 +35,13 @@ class FormatarTabelaPdfComGemini
             throw new RuntimeException('GEMINI_API_KEY não configurada.');
         }
 
-        // Pro primeiro: texto landscape do PDF chega com letras espaçadas; o visual manda.
+        // Lite/preview costumam estar menos congestionados que 3.8-flash na free tier.
         $candidatos = array_values(array_unique(array_filter([
             $model,
+            'gemini-3.5-flash-lite',
+            'gemini-3-flash-preview',
+            'gemini-flash-latest',
             'gemini-3.8-flash',
-            'gemini-2.5-pro',
-            'gemini-2.5-flash',
-            'gemini-2.0-flash',
         ])));
 
         $ultimo = null;
@@ -70,7 +70,7 @@ class FormatarTabelaPdfComGemini
     public function montarComFallbackLocal(
         string $caminhoPdfPublico,
         array $textosPaginasTabela,
-        string $model = 'gemini-2.5-pro',
+        string $model = 'gemini-3.5-flash-lite',
     ): array {
         $reparar = new RepararEspacamentoLetrasDeTextoPdf;
 

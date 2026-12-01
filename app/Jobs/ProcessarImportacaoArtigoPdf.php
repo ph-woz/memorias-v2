@@ -81,7 +81,7 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
 
             $provider = is_string(config('ai.default')) ? config('ai.default') : 'openai';
             $model = is_string(config('ai.models.text')) ? config('ai.models.text') : null;
-            $modelGemini = filled($model) ? $model : 'gemini-3.8-flash';
+            $modelGemini = filled($model) ? $model : 'gemini-3.5-flash-lite';
             $geminiHabilitado = (bool) config('ai.gemini_enabled', true);
 
             if (! $geminiHabilitado && $provider === 'gemini') {
@@ -169,7 +169,7 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
                 $resultadoTabela = $formatarTabela->montarComFallbackLocal(
                     $this->importacao->pdf_path,
                     $textosTabelas,
-                    'gemini-2.5-pro',
+                    'gemini-3.5-flash-lite',
                 );
                 $tabelaPreferida = $resultadoTabela['html'];
 
