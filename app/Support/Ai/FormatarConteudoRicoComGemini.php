@@ -117,10 +117,10 @@ class FormatarConteudoRicoComGemini
     ): array {
         $candidatos = array_values(array_unique(array_filter([
             $model,
-            'gemini-3.5-flash-lite',
-            'gemini-3-flash-preview',
-            'gemini-flash-latest',
             'gemini-3.8-flash',
+            'gemini-flash-latest',
+            'gemini-3-flash-preview',
+            'gemini-3.5-flash-lite',
         ])));
 
         $ultimo = null;

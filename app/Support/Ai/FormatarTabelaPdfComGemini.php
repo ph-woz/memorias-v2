@@ -23,7 +23,7 @@ class FormatarTabelaPdfComGemini
     public function montar(
         string $caminhoPdfPublico,
         array $textosPaginasTabela,
-        string $model = 'gemini-3.5-flash-lite',
+        string $model = 'gemini-3.8-flash',
     ): string {
         if ($textosPaginasTabela === []) {
             return '';
@@ -35,13 +35,13 @@ class FormatarTabelaPdfComGemini
             throw new RuntimeException('GEMINI_API_KEY não configurada.');
         }
 
-        // Lite/preview costumam estar menos congestionados que 3.8-flash na free tier.
+        // Prefere o modelo mais capaz; lite/preview só como fallback de quota/503.
         $candidatos = array_values(array_unique(array_filter([
             $model,
-            'gemini-3.5-flash-lite',
-            'gemini-3-flash-preview',
-            'gemini-flash-latest',
             'gemini-3.8-flash',
+            'gemini-flash-latest',
+            'gemini-3-flash-preview',
+            'gemini-3.5-flash-lite',
         ])));
 
         $ultimo = null;
@@ -70,7 +70,7 @@ class FormatarTabelaPdfComGemini
     public function montarComFallbackLocal(
         string $caminhoPdfPublico,
         array $textosPaginasTabela,
-        string $model = 'gemini-3.5-flash-lite',
+        string $model = 'gemini-3.8-flash',
     ): array {
         $reparar = new RepararEspacamentoLetrasDeTextoPdf;
 
