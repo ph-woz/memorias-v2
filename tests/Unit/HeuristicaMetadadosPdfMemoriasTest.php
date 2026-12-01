@@ -351,4 +351,48 @@ TXT;
         $this->assertStringContainsString('adeilton.brandao@fiocruz.br', (string) $resultado['autor_correspondente']);
         $this->assertSame('REFERENCES', $resultado['marcador_inicio_referencias']);
     }
+
+    public function test_extrai_perspective_com_sobrenome_hifenizado_e_particula(): void
+    {
+        $texto = <<<'TXT'
+Mem Inst Oswaldo Cruz, Rio de Janeiro, Vol. 118: e220197, 2023 1|10online | memorias.ioc.fiocruz.br
+PERSPECTIVE
+Impact of gut-peripheral nervous system axis on the development
+of diabetic neuropathy
+Thalita Mázala-de-Oliveira
+1
+, Yago Amigo Pinho Jannini de Sá
+2
+, Vinicius de Frias Carvalho
+1,3
+/
++
+1
+Fundação Oswaldo Cruz-Fiocruz, Instituto Oswaldo cruz, Rio de Janeiro, RJ, Brasil
+2
+Cedars-Sinai Medical Center, Medicine Department, Los Angeles, CA, United States of America
+3
+Instituto Nacional de Ciência e Tecnologia em Neuroimunomodulação, Rio de Janeiro, RJ, Brasil
+Diabetes is a chronic metabolic disease caused by a reduction in the production and/or action of insulin.
+Key words: diabetes - dysbiosis - gut microbiota - inflammation - neuropathy
+Diabetes is a chronic metabolic disease characterized by hyperglycemia due to a reduction in insulin.
+doi: 10.1590/0074-02760220197
++ Corresponding author: vfrias@ioc.fiocruz.br
+Accepted 21 November 2022
+REFERENCES
+1. Autor A. Titulo. 2018.
+TXT;
+
+        $resultado = (new HeuristicaMetadadosPdfMemorias)->completar($texto, []);
+
+        $this->assertSame(
+            'Impact of gut-peripheral nervous system axis on the development of diabetic neuropathy',
+            $resultado['titulo'],
+        );
+        $this->assertSame('10.1590/0074-02760220197', $resultado['doi']);
+        $this->assertSame('Thalita Mázala-de-Oliveira', $resultado['autores'][0]['nome'] ?? null);
+        $this->assertSame('1', $resultado['autores'][0]['marcadores'] ?? null);
+        $this->assertCount(3, $resultado['autores']);
+        $this->assertStringNotContainsString('Thalita', $resultado['titulo']);
+    }
 }

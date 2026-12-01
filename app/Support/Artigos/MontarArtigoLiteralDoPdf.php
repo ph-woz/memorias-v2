@@ -669,9 +669,12 @@ class MontarArtigoLiteralDoPdf
         ) ?? $texto;
 
         // "Michele de Souza Bastos et al. 2|7" — partículas (de/da/do) e hífens no nome.
+        // "Thalita M?zala-de-Oliveira et al. 2|10" — partícula hifenizada (-de-/-da-…).
         // "Adeilton Alves Brandão 2|2" / "Brand?o 2|2" (EDITORIAL sem "et al.").
         $particula = 'de|da|do|das|dos|del|della|di|e|y|van|von|la|le|el';
-        $atomo = '[A-ZÁÉÍÓÚÂÊÔÃÕÇ](?:[a-záéíóúâêôãõç]|\\?)+(?:-[A-ZÁÉÍÓÚÂÊÔÃÕÇ](?:[a-záéíóúâêôãõç]|\\?)+)?';
+        $segmentoNome = '[A-ZÁÉÍÓÚÂÊÔÃÕÇ](?:[a-záéíóúâêôãõç]|\\?)+';
+        // Nome(-particula-Nome|-Nome)* — cobre Mézala-de-Oliveira e Smith-Jones.
+        $atomo = $segmentoNome.'(?:-(?:(?:'.$particula.')-)?'.$segmentoNome.')*';
         $nomeCabecalho = $atomo.'(?:[ \t]+(?:(?:'.$particula.')[ \t]+)?'.$atomo.'){0,6}';
         $texto = preg_replace(
             '/(?:^|\n)\s*'.$nomeCabecalho.'[ \t]+et al\.[ \t]+\d+\|\d+\s*(?=\n|$)/u',
@@ -701,6 +704,12 @@ class MontarArtigoLiteralDoPdf
         ) ?? $texto;
         $texto = preg_replace(
             '/(?<=[.!?…"”\)])\s*\d+\|\d+[ \t]+'.$nomeCabecalho.'\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/u',
+            ' ',
+            $texto,
+        ) ?? $texto;
+        // Cabeçalho com et al. colado: "...texto. Thalita M?zala-de-Oliveira et al. 2|10 Next".
+        $texto = preg_replace(
+            '/(?<=[.!?…"”\)])\s*'.$nomeCabecalho.'[ \t]+et al\.[ \t]+\d+\|\d+\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/u',
             ' ',
             $texto,
         ) ?? $texto;

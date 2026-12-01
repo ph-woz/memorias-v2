@@ -83,8 +83,10 @@ class RefinarMetadadosExtracaoPdf
         $inicio = mb_substr($textoPdf, 0, 3500);
         $fimAutores = '(?=\n\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\n]{2,90}\n\s*(?:\d{1,2}|[\/+])(?:\s|\n|$))';
 
+        $tiposComAutores = 'REVIEW|ORIGINAL ARTICLE|ARTICLE|RESEARCH ARTICLE|EDITORIAL|PERSPECTIVE|SHORT COMMUNICATION|COMMENTARY|OPINION|VIEWPOINT|LETTER(?:\s+TO\s+THE\s+EDITOR)?';
+
         if (preg_match(
-            '/\b(?:REVIEW|ORIGINAL ARTICLE|ARTICLE|RESEARCH ARTICLE|EDITORIAL)\b\s+(.+?)'.$fimAutores.'/su',
+            '/\b(?:'.$tiposComAutores.')\b\s+(.+?)'.$fimAutores.'/su',
             $inicio,
             $m,
         ) === 1) {
@@ -97,12 +99,12 @@ class RefinarMetadadosExtracaoPdf
 
         // Fallback: linha(s) após cabeçalho Mem Inst..., antes do primeiro autor.
         if (preg_match(
-            '/memorias\.ioc[^\n]*\n(?:REVIEW|ORIGINAL ARTICLE|ARTICLE)?\s*(.+?)'.$fimAutores.'/su',
+            '/memorias\.ioc[^\n]*\n(?:REVIEW|ORIGINAL ARTICLE|ARTICLE|PERSPECTIVE)?\s*(.+?)'.$fimAutores.'/su',
             $inicio,
             $m,
         ) === 1) {
             $titulo = $this->compactarLinhas($m[1]);
-            $titulo = preg_replace('/^(REVIEW|ORIGINAL ARTICLE|ARTICLE)\b\s*/iu', '', $titulo) ?? $titulo;
+            $titulo = preg_replace('/^(REVIEW|ORIGINAL ARTICLE|ARTICLE|PERSPECTIVE)\b\s*/iu', '', $titulo) ?? $titulo;
 
             if (mb_strlen($titulo) >= 20 && ! $this->tituloIncluiAutores($titulo)) {
                 return trim($titulo);

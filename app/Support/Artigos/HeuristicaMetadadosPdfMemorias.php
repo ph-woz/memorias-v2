@@ -143,8 +143,10 @@ class HeuristicaMetadadosPdfMemorias
         // Para no primeiro autor: linha de nome seguida de índice de afiliação (1, /, +…).
         $fimAutores = $this->lookaheadInicioAutores();
 
+        $tiposComAutores = 'RESEARCH ARTICLE|ORIGINAL ARTICLE|REVIEW|EDITORIAL|ARTICLE|PERSPECTIVE|SHORT COMMUNICATION|COMMENTARY|OPINION|VIEWPOINT|LETTER(?:\s+TO\s+THE\s+EDITOR)?';
+
         if (preg_match(
-            '/\b(?:RESEARCH ARTICLE|ORIGINAL ARTICLE|REVIEW|EDITORIAL|ARTICLE)\b\s+(.+?)'.$fimAutores.'/su',
+            '/\b(?:'.$tiposComAutores.')\b\s+(.+?)'.$fimAutores.'/su',
             $inicio,
             $m,
         ) === 1) {
@@ -286,8 +288,10 @@ class HeuristicaMetadadosPdfMemorias
     private function extrairAutores(string $inicio): array
     {
         // Nome próprio (com partículas de/da/do e hífens) numa única linha + índices abaixo.
+        // Cobre "Mázala-de-Oliveira" (partícula hifenizada) além de "Smith-Jones".
         $particula = 'de|da|do|das|dos|del|della|di|e|y|van|von|la|le|el';
-        $atomo = '[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+(?:-[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+)?';
+        $segmentoNome = '[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+';
+        $atomo = $segmentoNome.'(?:-(?:(?:'.$particula.')-)?'.$segmentoNome.')*';
         $nome = $atomo.'(?:[ \t]+(?:(?:'.$particula.')[ \t]+)?'.$atomo.'){1,5}';
         $token = '(?:\d{1,2}(?:,\d{1,2})*|[\/+])';
         $lookahead = '(?=\s*(?:,|\n\s*\d{1,2}\s*\n\s*(?:Fundação|Fundacao|Universidade|Institut|Centro|College|University|Departamento|Department|Laborat)))';
