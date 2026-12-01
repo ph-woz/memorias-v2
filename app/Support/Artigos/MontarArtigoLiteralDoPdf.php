@@ -61,6 +61,7 @@ class MontarArtigoLiteralDoPdf
         $trechoCorpo = $this->removerCabecalhosDePagina(trim($trechoCorpo));
         $trechoCorpo = $this->fundirFragmentoDeColuna($textoPdf, $trechoCorpo);
         $trechoCorpo = $this->removerBlocosLateraisIntercalados($trechoCorpo);
+        $trechoCorpo = $this->removerAssinaturaEditorialDoCorpo($trechoCorpo);
         $trechoCorpo = $this->costurarFrasePartidaPorTabela($trechoCorpo);
         $trechoCorpo = $this->normalizarCitacoesDoPdf($trechoCorpo);
         $metadados['conteudo_html'] = $this->textoParaHtmlLiteral($trechoCorpo);
@@ -538,7 +539,7 @@ class MontarArtigoLiteralDoPdf
             $texto,
         ) ?? $texto;
         $texto = preg_replace(
-            '/\+\s*Corresponding authors?:[^\n]*/iu',
+            '/\+?\s*Corresponding authors?:\s*[^\n]*/iu',
             ' ',
             $texto,
         ) ?? $texto;
@@ -547,8 +548,31 @@ class MontarArtigoLiteralDoPdf
             ' ',
             $texto,
         ) ?? $texto;
+        $texto = preg_replace('/https?:\/\/orcid\.org\/\S+/iu', ' ', $texto) ?? $texto;
         $texto = preg_replace('/Received\s+\d{1,2}\s+\w+\s+\d{4}/iu', ' ', $texto) ?? $texto;
         $texto = preg_replace('/Accepted\s+\d{1,2}\s+\w+\s+\d{4}/iu', ' ', $texto) ?? $texto;
+
+        return trim(preg_replace('/[ ]{2,}/u', ' ', $texto) ?? $texto);
+    }
+
+    /**
+     * Rodapé EDITORIAL do PDF: "Nome | Editor in chief" + afiliação + corresponding/ORCID.
+     * Já aparece no cabeçalho do artigo publicado — não deve repetir no corpo.
+     */
+    private function removerAssinaturaEditorialDoCorpo(string $texto): string
+    {
+        $texto = preg_replace(
+            '/(?:(?<=[.!?…"”])\s+|(?:^|\n)\s*)[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\n|]{3,90}\|\s*Editor(?:\s+in\s+chief)?\b[\s\S]*$/iu',
+            "\n",
+            $texto,
+        ) ?? $texto;
+
+        // Residual colado sem quebras: "...communication! Nome | Editor in chief Fundação..."
+        $texto = preg_replace(
+            '/\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-Za-zÁÉÍÓÚÂÊÔÃÕÇáéíóúâêôãõç? \-]{3,80}\|\s*Editor(?:\s+in\s+chief)?\b.{0,400}$/iu',
+            '',
+            $texto,
+        ) ?? $texto;
 
         return trim(preg_replace('/[ ]{2,}/u', ' ', $texto) ?? $texto);
     }

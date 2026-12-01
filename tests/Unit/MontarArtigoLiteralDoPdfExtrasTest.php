@@ -221,7 +221,10 @@ class MontarArtigoLiteralDoPdfExtrasTest extends TestCase
             ."Action (b) is obvious from the open science perspective: readers should know who has evaluated that manuscript.\n"
             .str_repeat(' Continuacao fiel do texto do autor sobre peer review e preprints.', 10)
             ."\nAdeilton Alves Brandão | Editor in chief\n"
+            ."Fundação Oswaldo Cruz-Fiocruz, Instituto Oswaldo Cruz, Rio de Janeiro, RJ, Brasil\n"
             ."Corresponding author: adeilton.brandao@fiocruz.br\n"
+            ."https://orcid.org/0000-0001-5877-607X\n"
+            ."Received 05 June 2023\n"
             ."Accepted 06 June 2023\n"
             ."REFERENCES\n1. Baldwin M. Credibility. 2015.";
 
@@ -237,6 +240,10 @@ class MontarArtigoLiteralDoPdfExtrasTest extends TestCase
 
         $this->assertStringNotContainsString('2|2', $plano);
         $this->assertStringNotContainsString('Brand?o 2|2', $plano);
+        $this->assertStringNotContainsString('Editor in chief', $plano);
+        $this->assertStringNotContainsString('Corresponding author:', $plano);
+        $this->assertStringNotContainsString('orcid.org/0000-0001-5877-607X', $plano);
+        $this->assertStringNotContainsString('Fundação Oswaldo Cruz-Fiocruz, Instituto Oswaldo Cruz', $plano);
         $this->assertStringContainsString('Action (b) is obvious from the open science perspective', $plano);
         $this->assertStringContainsString('monopolistic function of first hand disseminator', $plano);
     }
