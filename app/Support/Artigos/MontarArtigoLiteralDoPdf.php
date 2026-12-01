@@ -578,9 +578,9 @@ class MontarArtigoLiteralDoPdf
     }
 
     /**
-     * No layout clássico das Memórias, o extrator PDF joga um pedaço do 1º corpo
+     * No layout clássico das Memórias, o extrator PDF joga a coluna direita
      * entre Key words e o bloco lateral (doi/Accepted). Reinsere esse fragmento
-     * na costura típica "Chile, in the last years" → texto contínuo como no HTML.
+     * no ponto em que a coluna esquerda foi cortada (antes do cabeçalho N|M).
      */
     private function fundirFragmentoDeColuna(string $textoPdf, string $trechoCorpo): string
     {
@@ -603,7 +603,19 @@ class MontarArtigoLiteralDoPdf
             return $trechoCorpo;
         }
 
-        // Costura após remoção do cabeçalho de página: "Place, in the/of the/...".
+        // Padrão Memórias 2 colunas: "...evolutionary\nAutor et al. 2|11\ninto physical..."
+        // → "...evolutionary {coluna direita} into physical..."
+        $corte = $this->localizarCorteDeColunaPorCabecalho($textoPdf);
+
+        if ($corte !== null) {
+            $fundido = $this->inserirFragmentoNoCorte($trechoCorpo, $fragCompacto, $corte['antes'], $corte['depois']);
+
+            if ($fundido !== null) {
+                return $fundido;
+            }
+        }
+
+        // Costura legada: "Chile, in the last years".
         if (preg_match(
             '/\b([A-Z][a-z]+),\s+((?:in|of|to|for|with|by|on|at)\s+the\b)/u',
             $trechoCorpo,
@@ -623,6 +635,56 @@ class MontarArtigoLiteralDoPdf
         $depois = substr($trechoCorpo, $offsetContinuacao);
 
         return rtrim($antes).' '.$fragCompacto.' '.$depois;
+    }
+
+    /**
+     * @return array{antes: string, depois: string}|null
+     */
+    private function localizarCorteDeColunaPorCabecalho(string $textoPdf): ?array
+    {
+        // "...evolutionary\nYuri Chaves Martins et al. 2|11\ninto physical..."
+        if (preg_match(
+            '/\b(\p{Ll}{3,})\s*\R\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\n]{2,90}?\s+et al\.\s+\d+\|\d+\s*\R\s*(\p{Ll}[^\n]{8,100})/u',
+            $textoPdf,
+            $m,
+        ) === 1) {
+            return ['antes' => $m[1], 'depois' => trim($m[2])];
+        }
+
+        // Sem "et al.": "...Brandão 2|2\nAction (b)..."
+        if (preg_match(
+            '/\b(\p{Ll}{3,})\s*\R\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\n]{2,90}?\s+\d+\|\d+\s*\R\s*(\p{Ll}[^\n]{8,100})/u',
+            $textoPdf,
+            $m,
+        ) === 1) {
+            return ['antes' => $m[1], 'depois' => trim($m[2])];
+        }
+
+        return null;
+    }
+
+    private function inserirFragmentoNoCorte(
+        string $trechoCorpo,
+        string $fragCompacto,
+        string $antes,
+        string $depois,
+    ): ?string {
+        foreach ([48, 32, 24, 16] as $tamanhoAncora) {
+            $ancoraDepois = mb_substr($depois, 0, $tamanhoAncora);
+            $substituido = preg_replace(
+                '/\b'.preg_quote($antes, '/').'\s+'.preg_quote($ancoraDepois, '/').'/u',
+                $antes.' '.$fragCompacto.' '.$ancoraDepois,
+                $trechoCorpo,
+                1,
+                $count,
+            );
+
+            if (is_string($substituido) && $count === 1) {
+                return $substituido;
+            }
+        }
+
+        return null;
     }
 
     private function extrairFragmentoEntreKeywordsESidebar(string $textoPdf): ?string

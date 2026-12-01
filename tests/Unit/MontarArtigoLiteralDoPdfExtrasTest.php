@@ -73,6 +73,51 @@ class MontarArtigoLiteralDoPdfExtrasTest extends TestCase
         $this->assertStringContainsString('Target species', $textoCorpo);
     }
 
+    public function test_funde_coluna_direita_apos_corte_evolutionary_process(): void
+    {
+        $texto = "A short history of innate immunity\nYuri Chaves Martins\n"
+            ."Abstract: Innate immunity is essential for survival of living organisms in nature.\n"
+            ."Key words: immune response - inflammation - innate immunity - history - modern immunology\n"
+            .'process, much earlier than the materialization of adaptive immunity around 450 million years ago in organisms resembling primitive jawed fishes.(2) '
+            .'In fact, since classically innate immunity had no specificity and memory, it was considered totally independent.'
+            .str_repeat(' Continuacao da coluna direita sobre vertebrados e patogenos.', 10)
+            ." Accordingly, innate immunity can be subdivided into two main fields: (a) sensing; (b) effector. Each field can be further divided\n"
+            ."doi: 10.1590/0074-02760230023\n"
+            ."Financial support: CNPq.\n"
+            ."+ Corresponding author: ychavesmartins@slu.edu\n"
+            ."Received 07 February 2023\n"
+            ."Accepted 03 April 2023\n"
+            ."Innate immunity is one of the two major branches of modern immunology. Innate immune mechanisms are essential to secure cellular integrity.\n"
+            .str_repeat(' Continuacao da coluna esquerda sobre defesa inata e homeostase.', 12)
+            ." Therefore, innate immune systems appeared around 1 billion years ago in the evolutionary\n"
+            ."Yuri Chaves Martins et al. 2|11\n"
+            ."into physical or anatomic barriers, cellular and humoral components. Studies on both fields evolved in parallel.\n"
+            .str_repeat(' Continuacao fiel do texto do autor sobre historia da imunidade inata.', 12)
+            ."\nEarly years\n"
+            ."Innate immunity has a strong focus on the big picture and big ideas that advanced the field.\n"
+            .str_repeat(' Continuacao fiel do texto do autor sobre historia da imunidade inata.', 8)
+            ."\nREFERENCES\n1. Autor A. Titulo. 2018.";
+
+        $resultado = (new MontarArtigoLiteralDoPdf)->montar($texto, [
+            'titulo' => 'A short history of innate immunity',
+            'doi' => '10.1590/0074-02760230023',
+            'resumo' => 'Innate immunity is essential for survival of living organisms in nature.',
+            'autores' => [['nome' => 'Yuri Chaves Martins', 'marcadores' => '1']],
+            'palavras_chave' => ['immune response', 'inflammation', 'innate immunity'],
+            'marcador_inicio_corpo' => 'Innate immunity is one of the two major branches',
+            'marcador_inicio_referencias' => 'REFERENCES',
+        ]);
+
+        $plano = html_entity_decode(strip_tags((string) $resultado['conteudo_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $plano = trim(preg_replace('/\s+/u', ' ', $plano) ?? $plano);
+
+        $this->assertStringContainsString('1 billion years ago in the evolutionary process, much earlier', $plano);
+        $this->assertStringContainsString('450 million years ago', $plano);
+        $this->assertStringContainsString('further divided into physical or anatomic barriers', $plano);
+        $this->assertStringNotContainsString('evolutionary into physical', $plano);
+        $this->assertStringContainsString('Early years', $plano);
+    }
+
     public function test_ignora_marcador_da_ia_no_meio_do_artigo_quando_ha_accepted(): void
     {
         $texto = "Titulo Exato Do Artigo\nAna Souza\n"
