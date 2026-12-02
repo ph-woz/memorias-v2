@@ -17,11 +17,35 @@ class ExtrairArtigoComGemini
      */
     public function extrairMetadados(string $textoPdf, string $model): array
     {
-        return $this->gerar(
+        $prompt = $this->promptMetadados($textoPdf);
+        $schema = $this->schemaMetadados();
+
+        // Prefere o modelo configurado (ex.: 3.8-flash); em 503/429/404 tenta alternativas.
+        $candidatos = array_values(array_unique(array_filter([
             $model,
-            $this->promptMetadados($textoPdf),
-            $this->schemaMetadados(),
-        );
+            'gemini-3.8-flash',
+            'gemini-flash-latest',
+            'gemini-3-flash-preview',
+            'gemini-3.5-flash-lite',
+        ])));
+
+        $ultimo = null;
+
+        foreach ($candidatos as $candidato) {
+            try {
+                return $this->gerar($candidato, $prompt, $schema);
+            } catch (RuntimeException $exception) {
+                $ultimo = $exception;
+
+                if (! str_contains($exception->getMessage(), 'HTTP 503')
+                    && ! str_contains($exception->getMessage(), 'HTTP 429')
+                    && ! str_contains($exception->getMessage(), 'HTTP 404')) {
+                    throw $exception;
+                }
+            }
+        }
+
+        throw $ultimo ?? new RuntimeException('Falha na API Gemini ao extrair metadados do PDF.');
     }
 
     /**
@@ -70,9 +94,10 @@ class ExtrairArtigoComGemini
 
         $url = rtrim((string) config('ai.providers.gemini.url'), '/').'/models/'.$model.':generateContent';
 
+        // Poucas tentativas por modelo: a cascata de candidatos cobre 503/429.
         /** @var Response $response */
         $response = retry(
-            times: 6,
+            times: 2,
             callback: function () use ($apiKey, $url, $prompt, $schema): Response {
                 $response = Http::timeout(900)
                     ->connectTimeout(30)
@@ -102,7 +127,7 @@ class ExtrairArtigoComGemini
 
                 return $response;
             },
-            sleepMilliseconds: fn (int $attempt): int => min(15000, 2000 * $attempt),
+            sleepMilliseconds: fn (int $attempt): int => min(8000, 1500 * $attempt),
         );
 
         if (! $response->successful()) {
