@@ -221,7 +221,8 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
         $htmlLocal = $enriquecerHtml->polir($conteudoBase, $imagens, $trechosNegritoPdf);
         $htmlFinal = $htmlLocal;
 
-        if ($provider === 'gemini') {
+        // Se a IA já falhou nos metadados, não segurar a importação 30+ min na tipografia.
+        if ($provider === 'gemini' && ! $this->usouFallbackIa) {
             try {
                 $rico = $formatarRico->formatarComFallback(
                     $this->importacao->pdf_path,

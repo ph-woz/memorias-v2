@@ -35,13 +35,13 @@ class FormatarTabelaPdfComGemini
             throw new RuntimeException('GEMINI_API_KEY não configurada.');
         }
 
-        // Prefere o modelo mais capaz; lite/preview só como fallback de quota/503.
+        // Preferido primeiro; lite cedo se o principal estiver congestionado.
         $candidatos = array_values(array_unique(array_filter([
             $model,
-            'gemini-3.8-flash',
+            'gemini-3.5-flash-lite',
             'gemini-flash-latest',
             'gemini-3-flash-preview',
-            'gemini-3.5-flash-lite',
+            'gemini-3.8-flash',
         ])));
 
         $ultimo = null;
@@ -143,10 +143,10 @@ class FormatarTabelaPdfComGemini
 
         /** @var Response $response */
         $response = retry(
-            times: 4,
+            times: 2,
             callback: function () use ($apiKey, $url, $partes): Response {
-                $response = Http::timeout(900)
-                    ->connectTimeout(30)
+                $response = Http::timeout(120)
+                    ->connectTimeout(20)
                     ->withQueryParameters(['key' => $apiKey])
                     ->acceptJson()
                     ->post($url, [

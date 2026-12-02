@@ -40,12 +40,14 @@ class FormatarConteudoRicoComGemini
 
         $prompt = $this->prompt($textoPdf, $imagens);
 
+        // Timeout curto + poucas retentativas: a cascata de modelos cobre 503/429.
+        // Antes: 900s × 5 tentativas × N modelos → importações paradas 30+ min.
         /** @var Response $response */
         $response = retry(
-            times: 5,
+            times: 2,
             callback: function () use ($apiKey, $url, $prompt, $base64): Response {
-                $response = Http::timeout(900)
-                    ->connectTimeout(30)
+                $response = Http::timeout(120)
+                    ->connectTimeout(20)
                     ->withQueryParameters(['key' => $apiKey])
                     ->acceptJson()
                     ->post($url, [
@@ -79,7 +81,7 @@ class FormatarConteudoRicoComGemini
 
                 return $response;
             },
-            sleepMilliseconds: fn (int $attempt): int => min(25000, 3000 * $attempt),
+            sleepMilliseconds: fn (int $attempt): int => min(5000, 1500 * $attempt),
         );
 
         if (! $response->successful()) {
@@ -115,12 +117,13 @@ class FormatarConteudoRicoComGemini
         string $model,
         array $imagens = [],
     ): array {
+        // Preferido primeiro; lite cedo se o modelo principal estiver congestionado.
         $candidatos = array_values(array_unique(array_filter([
             $model,
-            'gemini-3.8-flash',
+            'gemini-3.5-flash-lite',
             'gemini-flash-latest',
             'gemini-3-flash-preview',
-            'gemini-3.5-flash-lite',
+            'gemini-3.8-flash',
         ])));
 
         $ultimo = null;
