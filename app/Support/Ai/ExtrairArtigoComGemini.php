@@ -20,13 +20,13 @@ class ExtrairArtigoComGemini
         $prompt = $this->promptMetadados($textoPdf);
         $schema = $this->schemaMetadados();
 
-        // Prefere o modelo configurado (ex.: 3.8-flash); em 503/429/404 tenta alternativas.
+        // Preferido primeiro; lite em seguida para não ficar minutos em 503/429/timeout.
         $candidatos = array_values(array_unique(array_filter([
             $model,
-            'gemini-3.8-flash',
+            'gemini-3.5-flash-lite',
             'gemini-flash-latest',
             'gemini-3-flash-preview',
-            'gemini-3.5-flash-lite',
+            'gemini-3.8-flash',
         ])));
 
         $ultimo = null;
@@ -94,13 +94,13 @@ class ExtrairArtigoComGemini
 
         $url = rtrim((string) config('ai.providers.gemini.url'), '/').'/models/'.$model.':generateContent';
 
-        // Poucas tentativas por modelo: a cascata de candidatos cobre 503/429.
+        // Timeout curto: em 429/503 a cascata deve cair no lite em segundos, não em 15 min.
         /** @var Response $response */
         $response = retry(
-            times: 2,
+            times: 1,
             callback: function () use ($apiKey, $url, $prompt, $schema): Response {
-                $response = Http::timeout(900)
-                    ->connectTimeout(30)
+                $response = Http::timeout(90)
+                    ->connectTimeout(15)
                     ->withQueryParameters(['key' => $apiKey])
                     ->acceptJson()
                     ->post($url, [
@@ -127,7 +127,7 @@ class ExtrairArtigoComGemini
 
                 return $response;
             },
-            sleepMilliseconds: fn (int $attempt): int => min(8000, 1500 * $attempt),
+            sleepMilliseconds: 0,
         );
 
         if (! $response->successful()) {
