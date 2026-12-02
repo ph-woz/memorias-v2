@@ -652,9 +652,6 @@
     <div x-show="aba === 'referencias'" x-cloak class="space-y-4">
         <div>
             <h3 class="text-sm font-semibold text-gray-900">{{ __('Referências') }}</h3>
-            <p class="mt-1 text-sm text-gray-500">
-                {{ __('A ordem define o número da citação (1, 2, 3…). No editor, use o botão [1] para inserir a citação no texto.') }}
-            </p>
         </div>
 
         <div class="flex flex-col gap-2 sm:flex-row">
