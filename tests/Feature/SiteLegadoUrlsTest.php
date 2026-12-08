@@ -92,4 +92,23 @@ class SiteLegadoUrlsTest extends TestCase
             ->assertSee('<em>Trypanosoma cruzi</em>', false)
             ->assertSee('href="https://www.ncbi.nlm.nih.gov/pubmed/24210256"', false);
     }
+
+    public function test_pagina_numera_citacoes_autor_ano_como_o_legado(): void
+    {
+        $artigo = $this->artigoPublicado(['conteudo' => '<p>Cases registered annually (WHO 2017). Severe (MS 2016).</p>']);
+
+        foreach (['MS 2016', 'WHO 2017'] as $ordem => $rotulo) {
+            ArtigoReferencia::query()->create([
+                'artigo_id' => $artigo->id,
+                'texto' => $rotulo.' reference text.',
+                'rotulo_citacao' => $rotulo,
+                'ordem' => $ordem + 1,
+            ]);
+        }
+
+        $this->get(route('site.artigos.show', $artigo))
+            ->assertOk()
+            ->assertSee('(<em>WHO 2017 <button type="button" class="citacao-ref" data-refs="2"', false)
+            ->assertSee('(<em>MS 2016 <button type="button" class="citacao-ref" data-refs="1"', false);
+    }
 }

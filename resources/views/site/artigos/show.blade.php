@@ -5,7 +5,12 @@
 @php
     $resumoTextoPlano = trim(html_entity_decode(strip_tags((string) $artigo->resumo), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     $descricaoMeta = $artigo->seo_descricao ?: ($resumoTextoPlano !== '' ? $resumoTextoPlano : null);
-    $conteudoComCitacoes = app(\App\Support\Artigos\VinculaCitacoesNoConteudo::class)((string) $artigo->conteudo);
+    $conteudoComCitacoes = app(\App\Support\Artigos\VinculaCitacoesNoConteudo::class)(
+        app(\App\Support\Artigos\VinculaCitacoesAutorAno::class)(
+            (string) $artigo->conteudo,
+            $artigo->referencias->values()->mapWithKeys(fn ($referencia, int $indice): array => [$indice + 1 => $referencia->rotulo_citacao])->all(),
+        ),
+    );
     $normalizarReferencia = app(\App\Support\Artigos\NormalizarTextoReferencia::class);
     $tituloReferencias = $artigo->tituloSecaoReferencias();
     $referenciasPainel = $artigo->referencias

@@ -517,6 +517,7 @@ class ImportarDumpJoomlaMemoriasCommand extends Command
                 $linhas[] = [
                     'artigo_id' => $artigoId,
                     'texto' => $texto,
+                    'rotulo_citacao' => $this->rotuloCitacao($row),
                     'links' => isset($links[(int) $row->id]) ? json_encode($links[(int) $row->id], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
                     'ordem' => (int) ($row->ordem ?? 0),
                     'created_at' => $agora,
@@ -625,6 +626,21 @@ class ImportarDumpJoomlaMemoriasCommand extends Command
     /**
      * @param  array<string, int|string>  $usados
      */
+    /**
+     * No legado, "nome" é o rótulo autor-ano da citação (só quando "titulo" traz o texto completo).
+     * Mantido literal, sem trim: o Joomla procura exatamente essa string no corpo do artigo.
+     */
+    private function rotuloCitacao(object $row): ?string
+    {
+        $rotulo = (string) ($row->nome ?? '');
+
+        if (trim($rotulo) === '' || $this->mapper->html($row->titulo) === null || mb_strlen($rotulo) > 255) {
+            return null;
+        }
+
+        return $rotulo;
+    }
+
     private function nomeUnico(string $nome, int $id, array &$usados): string
     {
         $base = Str::limit($nome, 240, '');

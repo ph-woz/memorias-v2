@@ -17,6 +17,7 @@ class ArtigoReferencia extends Model
     protected $fillable = [
         'artigo_id',
         'texto',
+        'rotulo_citacao',
         'links',
         'ordem',
     ];
