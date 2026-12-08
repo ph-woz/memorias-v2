@@ -179,8 +179,12 @@ class BaixarArquivosLegadoCommand extends Command
         return $resultado;
     }
 
-    private function validar(?Response $resposta, string $caminho): ?string
+    private function validar(mixed $resposta, string $caminho): ?string
     {
+        if ($resposta instanceof Throwable) {
+            return 'erro de conexão: '.str_replace(["\n", ';'], ' ', mb_substr($resposta->getMessage(), 0, 150));
+        }
+
         if (! $resposta instanceof Response) {
             return 'sem resposta';
         }
