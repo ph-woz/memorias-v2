@@ -33,6 +33,9 @@ class VinculaCitacoesNoConteudo
             $html,
         );
 
+        // Legado às vezes parte a citação em dois <sup>: "<sup>(</sup><sup>7,13,14)</sup>".
+        $html = (string) preg_replace('/<sup\b[^>]*>\s*\(\s*<\/sup>\s*<sup\b[^>]*>/i', '<sup>(', $html);
+
         // Citações já limpas (ex.: conteúdo migrado do legado) mantêm o rótulo literal: "(1)", "(3-5)".
         $html = (string) preg_replace_callback(
             '/<sup\b[^>]*>\s*(\(\s*\d{1,3}(?:\s*[,\x{2013}\x{2014}-]\s*\d{1,3})*\s*\))\s*<\/sup>/iu',

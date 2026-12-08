@@ -60,4 +60,12 @@ class VinculaCitacoesNoConteudoTest extends TestCase
         $this->assertStringContainsString('data-refs="6,7"', $resultado);
         $this->assertStringContainsString('<sup>(6, 7)</sup></button>', $resultado);
     }
+
+    public function test_citacao_do_legado_partida_em_dois_sup_mantem_parenteses(): void
+    {
+        $resultado = (new VinculaCitacoesNoConteudo)('<p>leptospirosis.<sup>(</sup><sup>7,13,14)</sup></p>');
+
+        $this->assertStringContainsString('data-refs="7,13,14"', $resultado);
+        $this->assertStringContainsString('<sup>(7,13,14)</sup></button>', $resultado);
+    }
 }
