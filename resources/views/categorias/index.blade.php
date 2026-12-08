@@ -63,6 +63,7 @@
                             <tr>
                                 <th class="px-4 py-3 text-left font-medium text-gray-500">{{ __('Categoria') }}</th>
                                 <th class="px-4 py-3 text-left font-medium text-gray-500">{{ __('Slug') }}</th>
+                                <th class="px-4 py-3 text-left font-medium text-gray-500">{{ __('Subcategorias') }}</th>
                                 <th class="px-4 py-3 text-left font-medium text-gray-500">{{ __('Artigos') }}</th>
                                 <th class="px-4 py-3 text-left font-medium text-gray-500">{{ __('Atualizado') }}</th>
                                 <th class="px-4 py-3 text-right font-medium text-gray-500">{{ __('Ações') }}</th>
@@ -86,7 +87,11 @@
                                             @endif
                                             <div class="min-w-0">
                                                 <p class="truncate font-medium text-gray-900">{{ $categoria->nome }}</p>
-                                                @if ($categoria->seo_titulo)
+                                                @if ($categoria->parent)
+                                                    <p class="truncate text-xs text-gray-500">
+                                                        {{ __('Subcategoria de') }} {{ $categoria->parent->nome }}
+                                                    </p>
+                                                @elseif ($categoria->seo_titulo)
                                                     <p class="truncate text-xs text-gray-500">{{ $categoria->seo_titulo }}</p>
                                                 @endif
                                             </div>
@@ -94,6 +99,9 @@
                                     </td>
                                     <td class="px-4 py-3 font-mono text-xs text-gray-500">
                                         {{ $categoria->slug }}
+                                    </td>
+                                    <td class="px-4 py-3 text-gray-600">
+                                        {{ $categoria->ehRaiz() ? $categoria->filhos_count : '—' }}
                                     </td>
                                     <td class="px-4 py-3 text-gray-600">
                                         {{ $categoria->artigos_count }}
@@ -163,7 +171,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" class="px-4 py-8 text-center text-gray-500">
+                                    <td colspan="6" class="px-4 py-8 text-center text-gray-500">
                                         {{ __('Nenhuma categoria encontrada.') }}
                                     </td>
                                 </tr>

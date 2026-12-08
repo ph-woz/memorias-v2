@@ -15,6 +15,7 @@ use App\Models\ArtigoImportacao;
 use App\Models\Categoria;
 use App\Models\Etiqueta;
 use App\Models\PalavraChave;
+use App\Models\TipoArtigo;
 use App\Models\User;
 use App\Support\Images\WebpImageStore;
 use App\Support\Slug\UniqueSlugGenerator;
@@ -147,7 +148,10 @@ class ArtigoController extends Controller
             'areaTematicaIds' => $areaTematicaIds,
             'etiquetaIds' => $etiquetaIds,
             'ordenacao' => $ordenacao,
-            'categoriasFiltro' => Categoria::query()->orderBy('nome')->get(['id', 'nome']),
+            'categoriasFiltro' => Categoria::query()
+                ->with('parent:id,nome')
+                ->orderBy('nome')
+                ->get(['id', 'parent_id', 'nome']),
             'areasTematicasFiltro' => AreaTematica::query()->orderBy('nome')->get(['id', 'nome']),
             'etiquetasFiltro' => Etiqueta::query()->orderBy('nome')->get(['id', 'nome', 'cor']),
             'excluidos' => $excluidos,
@@ -173,17 +177,20 @@ class ArtigoController extends Controller
                 'titulo' => $dados['titulo'],
                 'slug' => $this->slugGenerator->generate(Artigo::class, $dados['slug']),
                 'doi' => $dados['doi'],
+                'tipo_artigo_id' => $dados['tipo_artigo_id'],
                 'foto' => $dados['foto'] instanceof UploadedFile
                     ? $this->webpImageStore->store($dados['foto'], 'artigos')
                     : null,
                 'resumo' => $dados['resumo'],
                 'conteudo' => $dados['conteudo'],
+                'autores_html' => $dados['autores_html'],
                 'endereco_instituicoes' => $dados['endereco_instituicoes'],
                 'autor_correspondente' => $dados['autor_correspondente'],
                 'seo_titulo' => $dados['seo_titulo'],
                 'seo_descricao' => $dados['seo_descricao'],
                 'seo_palavras_chave' => $dados['seo_palavras_chave'],
                 'status' => $dados['status'],
+                'artigos_aceitos' => $dados['artigos_aceitos'],
                 'publicado_em' => $dados['publicado_em'],
             ]);
 
@@ -344,7 +351,7 @@ class ArtigoController extends Controller
 
         return view('artigos.edit', [
             'artigo' => $artigo,
-            ...$this->dadosFormulario(),
+            ...$this->dadosFormulario($artigo),
         ]);
     }
 
@@ -361,14 +368,17 @@ class ArtigoController extends Controller
                 'titulo' => $dados['titulo'],
                 'slug' => $slug,
                 'doi' => $dados['doi'],
+                'tipo_artigo_id' => $dados['tipo_artigo_id'],
                 'resumo' => $dados['resumo'],
                 'conteudo' => $dados['conteudo'],
+                'autores_html' => $dados['autores_html'],
                 'endereco_instituicoes' => $dados['endereco_instituicoes'],
                 'autor_correspondente' => $dados['autor_correspondente'],
                 'seo_titulo' => $dados['seo_titulo'],
                 'seo_descricao' => $dados['seo_descricao'],
                 'seo_palavras_chave' => $dados['seo_palavras_chave'],
                 'status' => $dados['status'],
+                'artigos_aceitos' => $dados['artigos_aceitos'],
                 'publicado_em' => $dados['publicado_em'],
             ];
 
@@ -428,7 +438,7 @@ class ArtigoController extends Controller
     private function sincronizarRelacoes(Artigo $artigo, array $dados): void
     {
         $artigo->sincronizarCategorias($dados['categorias']);
-        $artigo->sincronizarAutores($dados['autores']);
+        $artigo->sincronizarAutoresHtml($dados['autores_html']);
         $artigo->sincronizarPalavrasChave($dados['palavras_chave']);
         $artigo->sincronizarAreasTematicas($dados['areas_tematicas']);
         $artigo->sincronizarEtiquetas($dados['etiquetas']);
@@ -442,16 +452,35 @@ class ArtigoController extends Controller
      *     palavrasChave: Collection<int, PalavraChave>,
      *     areasTematicas: Collection<int, AreaTematica>,
      *     etiquetas: Collection<int, Etiqueta>,
+     *     tiposArtigos: Collection<int, TipoArtigo>,
      *     statuses: list<StatusArtigo>
      * }
      */
-    private function dadosFormulario(): array
+    private function dadosFormulario(?Artigo $artigo = null): array
     {
         return [
-            'categorias' => Categoria::query()->orderBy('nome')->get(['id', 'nome']),
+            'categorias' => Categoria::query()
+                ->raizes()
+                ->with([
+                    'filhos' => fn ($query) => $query
+                        ->orderBy('nome')
+                        ->select(['id', 'parent_id', 'nome']),
+                ])
+                ->orderBy('nome')
+                ->get(['id', 'parent_id', 'nome']),
             'palavrasChave' => PalavraChave::query()->orderBy('nome')->get(['id', 'nome']),
             'areasTematicas' => AreaTematica::query()->orderBy('nome')->get(['id', 'nome']),
             'etiquetas' => Etiqueta::query()->orderBy('nome')->get(['id', 'nome', 'cor', 'slug']),
+            'tiposArtigos' => TipoArtigo::query()
+                ->where(function ($query) use ($artigo): void {
+                    $query->ativos();
+
+                    if ($artigo?->tipo_artigo_id) {
+                        $query->orWhereKey($artigo->tipo_artigo_id);
+                    }
+                })
+                ->orderBy('nome')
+                ->get(['id', 'nome', 'ativo']),
             'statuses' => StatusArtigo::cases(),
         ];
     }

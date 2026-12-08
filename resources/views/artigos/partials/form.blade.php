@@ -1,9 +1,16 @@
 @php
     /** @var \App\Models\Artigo|null $artigo */
-    $autoresPadrao = isset($artigo)
-        ? $artigo->autores->pluck('nome')->all()
-        : [auth()->user()->nome];
-    $autoresSelecionados = old('autores', $autoresPadrao);
+    $autoresHtmlPadrao = isset($artigo)
+        ? ($artigo->autores_html
+            ?? \App\Models\Artigo::htmlDeAutores(
+                $artigo->autores->map(static fn ($autor): array => [
+                    'nome' => $autor->nome,
+                    'marcadores' => $autor->marcadores_afiliacao,
+                ])->all()
+            )
+            ?? '')
+        : '<p>'.e(auth()->user()->nome).'</p>';
+    $autoresHtmlSelecionado = old('autores_html', $autoresHtmlPadrao);
     $referenciasPadrao = isset($artigo)
         ? $artigo->referencias->pluck('texto')->all()
         : [];
@@ -46,7 +53,7 @@
         $abaInicial = 'conteudo';
     } elseif ($errors->hasAny(['resumo'])) {
         $abaInicial = 'principal';
-    } elseif ($errors->hasAny(['autores', 'autores.*'])) {
+    } elseif ($errors->hasAny(['autores_html'])) {
         $abaInicial = 'autores';
     } elseif ($errors->hasAny(['autor_correspondente'])) {
         $abaInicial = 'autor-correspondente';
@@ -62,8 +69,11 @@
         $abaInicial = 'seo';
     }
 
+    $tituloHtmlInicial = old('titulo', $artigo->titulo ?? '');
+    $tituloTextoPlanoInicial = trim(html_entity_decode(strip_tags((string) $tituloHtmlInicial), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
     $estadoInicial = [
-        'titulo' => old('titulo', $artigo->titulo ?? ''),
+        'titulo' => $tituloTextoPlanoInicial,
         'slug' => old('slug', $artigo->slug ?? ''),
         // No create, o slug acompanha o título. Na edição, preserva o slug até o usuário alterar.
         'slugManual' => isset($artigo) || old('slug') !== null,
@@ -71,7 +81,6 @@
         'aba' => $abaInicial,
         'seoTitulo' => old('seo_titulo', $artigo->seo_titulo ?? ''),
         'seoDescricao' => old('seo_descricao', $artigo->seo_descricao ?? ''),
-        'autores' => array_values(array_map('strval', (array) $autoresSelecionados)),
         'palavrasChave' => array_values(array_map('strval', (array) $palavrasChaveSelecionadas)),
         'opcoesPalavrasChave' => collect($palavrasChave ?? [])->pluck('nome')->values()->all(),
         'areasTematicas' => array_values(array_map('strval', (array) $areasTematicasSelecionadas)),
@@ -119,6 +128,7 @@
 <div
     class="space-y-6"
     x-data="artigoFormulario('artigo-formulario-estado')"
+    @editor-rico-atualizado="if ($event.detail.campo === 'titulo') { titulo = $event.detail.texto; sincronizarSlug(); }"
 >
     <div class="border-b border-gray-200">
         <nav class="-mb-px flex flex-wrap gap-x-6 gap-y-1" aria-label="{{ __('Abas do artigo') }}">
@@ -140,16 +150,13 @@
     <div x-show="aba === 'principal'" x-cloak class="space-y-6">
         <div>
             <x-input-label for="titulo" :value="__('Título')" />
-            <x-text-input
-                id="titulo"
-                name="titulo"
-                type="text"
-                class="mt-1 block w-full"
-                x-model="titulo"
-                @input="sincronizarSlug()"
-                required
-                autofocus
-            />
+            @include('artigos.partials.editor-rico-campo', [
+                'name' => 'titulo',
+                'label' => __('Título'),
+                'html' => $tituloHtmlInicial,
+                'placeholder' => __('Escreva o título do artigo…'),
+                'minHeight' => '6rem',
+            ])
             <x-input-error class="mt-2" :messages="$errors->get('titulo')" />
         </div>
 
@@ -414,18 +421,37 @@
 
         <div>
             <x-input-label :value="__('Categorias')" />
-            <div class="mt-2 flex flex-wrap gap-2 rounded-md border border-gray-200 bg-white px-3 py-3">
+            <div class="mt-2 space-y-3 rounded-md border border-gray-200 bg-white px-3 py-3">
                 @forelse ($categorias as $categoria)
-                    <label class="inline-flex cursor-pointer items-center gap-2 rounded-full border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">
-                        <input
-                            type="checkbox"
-                            name="categorias[]"
-                            value="{{ $categoria->id }}"
-                            class="h-3.5 w-3.5 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                            @checked(in_array($categoria->id, $categoriasSelecionadas, true))
-                        >
-                        <span>{{ $categoria->nome }}</span>
-                    </label>
+                    <div class="space-y-2" data-categoria-raiz="{{ $categoria->id }}">
+                        <label class="flex cursor-pointer items-center gap-2 text-sm font-medium text-gray-800 hover:text-indigo-700">
+                            <input
+                                type="checkbox"
+                                name="categorias[]"
+                                value="{{ $categoria->id }}"
+                                class="h-3.5 w-3.5 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                @checked(in_array($categoria->id, $categoriasSelecionadas, true))
+                            >
+                            <span>{{ $categoria->nome }}</span>
+                        </label>
+
+                        @if ($categoria->filhos->isNotEmpty())
+                            <div class="ml-5 space-y-2 border-l border-gray-200 pl-3">
+                                @foreach ($categoria->filhos as $filho)
+                                    <label class="flex cursor-pointer items-center gap-2 text-sm text-gray-700 hover:text-indigo-700">
+                                        <input
+                                            type="checkbox"
+                                            name="categorias[]"
+                                            value="{{ $filho->id }}"
+                                            class="h-3.5 w-3.5 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                            @checked(in_array($filho->id, $categoriasSelecionadas, true))
+                                        >
+                                        <span>{{ $filho->nome }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
                 @empty
                     <p class="text-sm text-gray-500">{{ __('Nenhuma categoria cadastrada.') }}</p>
                 @endforelse
@@ -435,6 +461,26 @@
         </div>
 
         <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3 xl:items-end">
+            <div class="min-w-0">
+                <x-input-label for="tipo_artigo_id" :value="__('Tipo de artigo')" />
+                <select
+                    id="tipo_artigo_id"
+                    name="tipo_artigo_id"
+                    class="mt-1 block h-10 w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                >
+                    <option value="">{{ __('Selecione…') }}</option>
+                    @foreach ($tiposArtigos as $tipoArtigo)
+                        <option
+                            value="{{ $tipoArtigo->id }}"
+                            @selected((string) old('tipo_artigo_id', $artigo->tipo_artigo_id ?? '') === (string) $tipoArtigo->id)
+                        >
+                            {{ $tipoArtigo->nome }}@unless ($tipoArtigo->ativo) ({{ __('Inativo') }})@endunless
+                        </option>
+                    @endforeach
+                </select>
+                <x-input-error class="mt-2" :messages="$errors->get('tipo_artigo_id')" />
+            </div>
+
             <div class="min-w-0">
                 <x-input-label for="doi" :value="__('DOI')" />
                 <x-text-input
@@ -469,6 +515,26 @@
             </div>
 
             <div class="min-w-0">
+                <x-input-label for="artigos_aceitos" :value="__('Accepted Articles')" />
+                <select
+                    id="artigos_aceitos"
+                    name="artigos_aceitos"
+                    class="mt-1 block h-10 w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    required
+                >
+                    @php
+                        $artigosAceitosAtual = (string) (int) old(
+                            'artigos_aceitos',
+                            isset($artigo) ? (int) $artigo->artigos_aceitos : 0,
+                        );
+                    @endphp
+                    <option value="0" @selected($artigosAceitosAtual === '0')>{{ __('No') }}</option>
+                    <option value="1" @selected($artigosAceitosAtual === '1')>{{ __('Yes') }}</option>
+                </select>
+                <x-input-error class="mt-2" :messages="$errors->get('artigos_aceitos')" />
+            </div>
+
+            <div class="min-w-0">
                 <x-input-label for="publicado_em" :value="__('Data de publicação')" />
                 <x-text-input
                     id="publicado_em"
@@ -492,66 +558,16 @@
 
     <div x-show="aba === 'autores'" x-cloak class="space-y-4">
         <div>
-            <h3 class="text-sm font-semibold text-gray-900">{{ __('Autores') }}</h3>
+            <x-input-label for="autores_html" :value="__('Autores')" />
+            @include('artigos.partials.editor-rico-campo', [
+                'name' => 'autores_html',
+                'label' => __('Autores'),
+                'html' => $autoresHtmlSelecionado,
+                'placeholder' => __('Nomes dos autores…'),
+                'minHeight' => '12rem',
+            ])
+            <x-input-error class="mt-2" :messages="$errors->get('autores_html')" />
         </div>
-
-        <div class="flex flex-col gap-2 sm:flex-row">
-            <x-text-input
-                type="text"
-                class="block w-full"
-                x-model="novoAutor"
-                x-ref="novoAutorInput"
-                @keydown.enter.prevent="adicionarAutor()"
-                placeholder="{{ __('Nome do autor') }}"
-            />
-            <button
-                type="button"
-                class="inline-flex shrink-0 items-center justify-center rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
-                @click="adicionarAutor()"
-            >
-                {{ __('Adicionar') }}
-            </button>
-        </div>
-
-        <ul x-ref="listaAutores" class="space-y-2">
-            <template x-for="(autor, indice) in autores" :key="autor.id">
-                <li
-                    class="flex items-center gap-2 rounded-md border border-gray-200 bg-white px-3 py-2"
-                    :data-indice="indice"
-                    @dragover.prevent="arrastarSobreAutor($event)"
-                    @drop.prevent
-                >
-                    <button
-                        type="button"
-                        class="cursor-grab select-none px-1 text-gray-400 active:cursor-grabbing"
-                        draggable="true"
-                        aria-label="{{ __('Arrastar para ordenar') }}"
-                        @dragstart="iniciarArrasteAutor($event)"
-                        @dragend="finalizarArrasteAutor()"
-                    >
-                        ⋮⋮
-                    </button>
-                    <input
-                        type="text"
-                        name="autores[]"
-                        class="min-w-0 flex-1 rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                        x-model="autor.nome"
-                        required
-                    >
-                    <button
-                        type="button"
-                        class="rounded px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
-                        @click="removerAutor(indice)"
-                    >
-                        {{ __('Remover') }}
-                    </button>
-                </li>
-            </template>
-        </ul>
-
-        <p x-show="autores.length === 0" class="text-sm text-gray-500">{{ __('Nenhum autor adicionado.') }}</p>
-        <x-input-error class="mt-2" :messages="$errors->get('autores')" />
-        <x-input-error class="mt-2" :messages="$errors->get('autores.*')" />
     </div>
 
     <div x-show="aba === 'autor-correspondente'" x-cloak class="space-y-4">

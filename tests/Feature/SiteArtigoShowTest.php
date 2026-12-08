@@ -7,6 +7,7 @@ use App\Models\Artigo;
 use App\Models\ArtigoDocumento;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class SiteArtigoShowTest extends TestCase
@@ -15,6 +16,9 @@ class SiteArtigoShowTest extends TestCase
 
     public function test_pagina_do_artigo_renderiza_documentos_como_botoes(): void
     {
+        Storage::fake('public');
+        Storage::disk('public')->put('artigos/documentos/completo.pdf', '%PDF-1.4');
+
         $usuario = User::factory()->create();
 
         $artigo = Artigo::factory()->for($usuario, 'cadastrante')->create([
@@ -182,5 +186,35 @@ class SiteArtigoShowTest extends TestCase
             ->assertOk()
             ->assertSeeText('REFERENCES')
             ->assertDontSeeText('Referências');
+    }
+
+    public function test_pagina_do_artigo_exibe_accepted_articles(): void
+    {
+        $usuario = User::factory()->create();
+
+        $artigo = Artigo::factory()->for($usuario, 'cadastrante')->aceito()->publicado()->create([
+            'titulo' => 'Artigo aceito',
+            'slug' => 'artigo-aceito',
+        ]);
+
+        $this->get(route('site.artigos.show', $artigo))
+            ->assertOk()
+            ->assertSeeText('Accepted Articles')
+            ->assertSeeText('Yes');
+    }
+
+    public function test_pagina_do_artigo_renderiza_titulo_com_html(): void
+    {
+        $usuario = User::factory()->create();
+
+        $artigo = Artigo::factory()->for($usuario, 'cadastrante')->publicado()->create([
+            'titulo' => '<p>Título com <em>ênfase</em></p>',
+            'slug' => 'titulo-com-enfase',
+        ]);
+
+        $this->get(route('site.artigos.show', $artigo))
+            ->assertOk()
+            ->assertSee('Título com <em>ênfase</em>', false)
+            ->assertSeeText('Título com ênfase');
     }
 }

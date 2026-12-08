@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             UserSeeder::class,
+            TipoArtigoSeeder::class,
             CategoriaSeeder::class,
             PalavraChaveSeeder::class,
             AreaTematicaSeeder::class,

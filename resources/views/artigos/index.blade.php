@@ -166,7 +166,7 @@
                                                 </div>
                                             @endif
                                             <div class="min-w-0 flex-1 overflow-hidden">
-                                                <p class="truncate font-medium text-gray-900" title="{{ $artigo->titulo }}">{{ $artigo->titulo }}</p>
+                                                <p class="truncate font-medium text-gray-900" title="{{ $artigo->tituloTextoPlano() }}">{{ $artigo->tituloTextoPlano() }}</p>
                                                 @if ($artigo->etiquetas->isNotEmpty())
                                                     <div class="mt-1 flex flex-nowrap gap-1 overflow-hidden">
                                                         @foreach ($artigo->etiquetas as $etiqueta)
@@ -189,7 +189,9 @@
                                     </td>
                                     <td class="px-4 py-3 text-gray-600">
                                         @php
-                                            $nomesAutores = $artigo->autores->pluck('nome')->join(', ');
+                                            $nomesAutores = filled($artigo->autores_html)
+                                                ? $artigo->autoresTextoPlano()
+                                                : $artigo->autores->pluck('nome')->join(', ');
                                         @endphp
                                         <p class="truncate" title="{{ $nomesAutores }}">
                                             {{ $nomesAutores !== '' ? $nomesAutores : '—' }}
@@ -219,7 +221,7 @@
                                                     <x-restore-button
                                                         :action="route('artigos.restore', $artigo)"
                                                         :title="__('Restaurar artigo?')"
-                                                        :message="__('Tem certeza que deseja restaurar “:nome”?', ['nome' => $artigo->titulo])"
+                                                        :message="__('Tem certeza que deseja restaurar “:nome”?', ['nome' => $artigo->tituloTextoPlano()])"
                                                         aria-label="{{ __('Restaurar') }}"
                                                         title="{{ __('Restaurar') }}"
                                                     >
@@ -259,7 +261,7 @@
                                                     <x-delete-button
                                                         :action="route('artigos.destroy', $artigo)"
                                                         :title="__('Excluir artigo?')"
-                                                        :message="__('Tem certeza que deseja excluir “:nome”?', ['nome' => $artigo->titulo])"
+                                                        :message="__('Tem certeza que deseja excluir “:nome”?', ['nome' => $artigo->tituloTextoPlano()])"
                                                         aria-label="{{ __('Excluir') }}"
                                                         title="{{ __('Excluir') }}"
                                                     >

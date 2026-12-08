@@ -17,12 +17,14 @@ class ArtigoReferencia extends Model
     protected $fillable = [
         'artigo_id',
         'texto',
+        'links',
         'ordem',
     ];
 
     protected function casts(): array
     {
         return [
+            'links' => 'array',
             'ordem' => 'integer',
         ];
     }

@@ -44,14 +44,17 @@
                     · {{ __('Rascunho') }}
                 </span>
             @endif
+            <span class="font-normal tracking-normal text-ink-muted">
+                · {{ __('Accepted Articles') }}: {{ $artigo->rotuloArtigosAceitos() }}
+            </span>
         </p>
 
         <h3 @class([
-            'mt-3 font-display font-semibold tracking-tight text-ink transition duration-300 group-hover:text-accent-deep',
+            'conteudo-rico conteudo-rico--titulo mt-3 font-display font-semibold tracking-tight text-ink transition duration-300 group-hover:text-accent-deep [&_p]:m-0',
             'text-display-feature' => $destaque,
             'text-xl leading-snug sm:text-2xl' => ! $destaque,
         ])>
-            {{ $artigo->titulo }}
+            {!! $artigo->titulo !!}
         </h3>
 
         @php
@@ -67,11 +70,19 @@
             </p>
         @endif
 
-        @if ($artigo->autores->isNotEmpty())
+        @php
+            $nomesAutoresCard = filled($artigo->autores_html)
+                ? collect(preg_split('/\s*,\s*/u', $artigo->autoresTextoPlano()) ?: [])
+                    ->map(static fn (string $nome): string => trim($nome))
+                    ->filter()
+                    ->values()
+                : $artigo->autores->pluck('nome');
+        @endphp
+        @if ($nomesAutoresCard->isNotEmpty())
             <p class="mt-5 text-xs font-medium text-ink/55">
-                {{ $artigo->autores->pluck('nome')->take(3)->join(', ') }}
-                @if ($artigo->autores->count() > 3)
-                    <span class="text-ink/35">+{{ $artigo->autores->count() - 3 }}</span>
+                {{ $nomesAutoresCard->take(3)->join(', ') }}
+                @if ($nomesAutoresCard->count() > 3)
+                    <span class="text-ink/35">+{{ $nomesAutoresCard->count() - 3 }}</span>
                 @endif
             </p>
         @endif

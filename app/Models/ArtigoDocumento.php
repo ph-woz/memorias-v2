@@ -20,6 +20,7 @@ class ArtigoDocumento extends Model
         'artigo_id',
         'titulo',
         'arquivo',
+        'nome_original',
         'url',
         'ordem',
     ];
@@ -44,15 +45,37 @@ class ArtigoDocumento extends Model
                     return $this->arquivo;
                 }
 
-                return Storage::disk('public')->url($this->arquivo);
+                if (Storage::disk('public')->exists($this->arquivo)) {
+                    // Migrados do Joomla: mesma URL de download do legado (nome original no anexo).
+                    if (str_starts_with($this->arquivo, 'legado/') && $this->exists) {
+                        return route('site.legado.artigo', ['legadoId' => $this->getKey(), 'task' => 'artigo.download']);
+                    }
+
+                    return Storage::disk('public')->url($this->arquivo);
+                }
             }
 
             if ($this->url !== null && $this->url !== '') {
                 return $this->url;
             }
 
-            return null;
+            return $this->urlLegadoDeDownload();
         });
+    }
+
+    /**
+     * Link no site Joomla quando o binário ainda não está no disco local.
+     */
+    public function urlLegadoDeDownload(): ?string
+    {
+        $base = config('memorias.legacy_public_url');
+
+        if (! is_string($base) || $base === '' || ! $this->exists || ! str_starts_with((string) $this->arquivo, 'legado/')) {
+            return null;
+        }
+
+        // No Joomla o id da URL de download é o do arquivo (preservado na migração), não o do artigo.
+        return rtrim($base, '/').'/article/'.$this->getKey().'?task=artigo.download';
     }
 
     protected function nomeArquivo(): Attribute
@@ -73,7 +96,7 @@ class ArtigoDocumento extends Model
     {
         $titulo = trim((string) $this->titulo);
 
-        if ($titulo !== '' && mb_strlen($titulo) <= 12) {
+        if ($titulo !== '' && mb_strlen($titulo) <= 40) {
             return mb_strtoupper($titulo);
         }
 

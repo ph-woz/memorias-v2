@@ -387,16 +387,56 @@ document.addEventListener('alpine:init', () => {
 
     Alpine.data('categoriaFormulario', (estadoOuId = {}) => {
         const estadoInicial = estadoDeScriptJson(estadoOuId);
-
-        return {
-            ...slugFormulario(estadoInicial),
-            ...fotoCropFormulario({
-                ...estadoInicial,
-                nomeArquivoCrop: 'foto-categoria.webp',
-            }),
+        const form = criarArtigoFormulario({
+            titulo: estadoInicial.nome ?? '',
+            nome: estadoInicial.nome ?? '',
+            slug: estadoInicial.slug ?? '',
+            slugManual: Boolean(estadoInicial.slugManual),
             aba: estadoInicial.aba ?? 'principal',
             seoTitulo: estadoInicial.seoTitulo ?? '',
             seoDescricao: estadoInicial.seoDescricao ?? '',
+            conteudoHtml: estadoInicial.conteudoHtml ?? '',
+            urlUploadConteudoImagem: estadoInicial.urlUploadConteudoImagem ?? '',
+            fotoUrl: estadoInicial.fotoUrl ?? '',
+            nomeArquivoCrop: 'foto-categoria.webp',
+            palavrasChave: [],
+            opcoesPalavrasChave: [],
+            areasTematicas: [],
+            opcoesAreasTematicas: [],
+            etiquetas: [],
+            opcoesEtiquetas: [],
+            referencias: [],
+            documentos: [],
+        });
+
+        const initArtigo = form.init;
+
+        return {
+            ...form,
+            init() {
+                initArtigo.call(this);
+
+                this.$watch('aba', (aba) => {
+                    if (aba === 'principal') {
+                        this.$nextTick(() => {
+                            requestAnimationFrame(() => this.garantirEditorConteudo());
+                        });
+                    }
+                });
+
+                if (this.aba === 'principal') {
+                    this.$nextTick(() => {
+                        requestAnimationFrame(() => this.garantirEditorConteudo());
+                    });
+                }
+            },
+            sincronizarSlug() {
+                if (this.slugManual) {
+                    return;
+                }
+
+                this.slug = this.gerarSlug(this.nome);
+            },
         };
     });
 
@@ -433,18 +473,12 @@ document.addEventListener('alpine:init', () => {
         }),
         ...fotoCropFormulario({
             ...estadoInicial,
-            nomeArquivoCrop: 'foto-artigo.webp',
+            nomeArquivoCrop: estadoInicial.nomeArquivoCrop ?? 'foto-artigo.webp',
         }),
         titulo: estadoInicial.titulo ?? '',
         aba: estadoInicial.aba ?? 'principal',
         seoTitulo: estadoInicial.seoTitulo ?? '',
         seoDescricao: estadoInicial.seoDescricao ?? '',
-        autores: [...(estadoInicial.autores ?? [])].map((nome) => ({
-            id: novoId(),
-            nome: String(nome ?? ''),
-        })),
-        novoAutor: '',
-        arrastandoAutorIndice: null,
         palavrasChave: [...(estadoInicial.palavrasChave ?? [])].map((nome) => String(nome ?? '')),
         opcoesPalavrasChave: [...(estadoInicial.opcoesPalavrasChave ?? [])].map((nome) => String(nome ?? '')),
         buscaPalavraChave: '',
@@ -1354,51 +1388,6 @@ document.addEventListener('alpine:init', () => {
             this.slug = this.gerarSlug(this.titulo);
         },
 
-        adicionarAutor() {
-            const nome = String(this.novoAutor ?? '').trim();
-
-            if (nome === '') {
-                return;
-            }
-
-            this.autores.push({
-                id: novoId(),
-                nome,
-            });
-            this.novoAutor = '';
-            this.$nextTick(() => this.$refs.novoAutorInput?.focus());
-        },
-
-        removerAutor(indice) {
-            this.autores.splice(indice, 1);
-        },
-
-        iniciarArrasteAutor(event) {
-            const item = event.currentTarget.closest('[data-indice]');
-            this.arrastandoAutorIndice = Number(item?.dataset.indice);
-            event.dataTransfer.effectAllowed = 'move';
-            event.dataTransfer.setData('text/plain', String(this.arrastandoAutorIndice));
-        },
-
-        arrastarSobreAutor(event) {
-            const alvo = event.currentTarget;
-            const indiceAlvo = Number(alvo.dataset.indice);
-
-            if (this.arrastandoAutorIndice === null || Number.isNaN(indiceAlvo) || indiceAlvo === this.arrastandoAutorIndice) {
-                return;
-            }
-
-            const autores = [...this.autores];
-            const [movido] = autores.splice(this.arrastandoAutorIndice, 1);
-            autores.splice(indiceAlvo, 0, movido);
-            this.autores = autores;
-            this.arrastandoAutorIndice = indiceAlvo;
-        },
-
-        finalizarArrasteAutor() {
-            this.arrastandoAutorIndice = null;
-        },
-
         get sugestoesPalavrasChave() {
             const busca = String(this.buscaPalavraChave ?? '').trim();
             const selecionadas = new Set(this.palavrasChave.map((nome) => nome.toLowerCase()));
@@ -1926,7 +1915,6 @@ document.addEventListener('alpine:init', () => {
             seoDescricao: estadoInicial.seoDescricao ?? '',
             conteudoHtml: estadoInicial.conteudoHtml ?? '',
             urlUploadConteudoImagem: estadoInicial.urlUploadConteudoImagem ?? '',
-            autores: [],
             palavrasChave: [],
             opcoesPalavrasChave: [],
             areasTematicas: [],
@@ -2318,6 +2306,7 @@ document.addEventListener('alpine:init', () => {
                     onUpdate: ({ editor }) => {
                         this.html = editor.getHTML();
                         this.tick += 1;
+                        this.notificarAtualizacao();
                     },
                     onSelectionUpdate: () => {
                         this.tick += 1;
@@ -2328,6 +2317,24 @@ document.addEventListener('alpine:init', () => {
                 });
 
                 this.tick += 1;
+                this.notificarAtualizacao();
+            },
+
+            textoPlano() {
+                const temporario = document.createElement('div');
+                temporario.innerHTML = this.html || '';
+
+                return String(temporario.textContent || '')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+            },
+
+            notificarAtualizacao() {
+                this.$dispatch('editor-rico-atualizado', {
+                    campo: this.campo,
+                    html: this.html,
+                    texto: this.textoPlano(),
+                });
             },
 
             comando(acao) {

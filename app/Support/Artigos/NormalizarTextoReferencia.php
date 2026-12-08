@@ -24,4 +24,14 @@ class NormalizarTextoReferencia
 
         return trim($texto);
     }
+
+    /**
+     * Igual a normalizar(), mas preservando itálico/negrito/sobrescrito da referência.
+     */
+    public function normalizarHtml(string $texto): string
+    {
+        $html = HtmlInlineSeguro::limpar($texto);
+
+        return trim((string) (preg_replace('/^(?:\[\d{1,3}\]|\d{1,3}[.)]?)\s+/u', '', $html) ?? $html));
+    }
 }

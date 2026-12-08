@@ -14,13 +14,15 @@ trait NormalizaDadosArtigo
      *     titulo: string,
      *     slug: string,
      *     doi: ?string,
+     *     tipo_artigo_id: ?int,
      *     resumo: ?string,
      *     conteudo: string,
      *     endereco_instituicoes: ?string,
      *     autor_correspondente: ?string,
      *     status: StatusArtigo,
+     *     artigos_aceitos: bool,
      *     categorias: list<int>,
-     *     autores: list<string>,
+     *     autores_html: string,
      *     palavras_chave: list<string>,
      *     areas_tematicas: list<string>,
      *     etiquetas: list<string>,
@@ -38,19 +40,25 @@ trait NormalizaDadosArtigo
         $payload = $this->validated();
         $status = StatusArtigo::from($payload['status']);
 
+        $titulo = (string) $payload['titulo'];
+
         return [
-            'titulo' => $payload['titulo'],
+            'titulo' => $titulo,
             'slug' => trim((string) ($payload['slug'] ?? '')) !== ''
                 ? (string) $payload['slug']
-                : $payload['titulo'],
+                : $this->textoPlanoDeHtml($titulo),
             'doi' => $this->textoOpcional($payload['doi'] ?? null),
+            'tipo_artigo_id' => isset($payload['tipo_artigo_id']) && $payload['tipo_artigo_id'] !== ''
+                ? (int) $payload['tipo_artigo_id']
+                : null,
             'resumo' => $this->htmlOpcional($payload['resumo'] ?? null),
             'conteudo' => $payload['conteudo'],
             'endereco_instituicoes' => $this->htmlOpcional($payload['endereco_instituicoes'] ?? null),
             'autor_correspondente' => $this->htmlOpcional($payload['autor_correspondente'] ?? null),
             'status' => $status,
+            'artigos_aceitos' => (bool) ($payload['artigos_aceitos'] ?? false),
             'categorias' => $this->idsLimpos($payload['categorias'] ?? []),
-            'autores' => $this->textosLimpos($payload['autores'] ?? []),
+            'autores_html' => (string) $payload['autores_html'],
             'palavras_chave' => $this->textosLimpos($payload['palavras_chave'] ?? []),
             'areas_tematicas' => $this->textosLimpos($payload['areas_tematicas'] ?? []),
             'etiquetas' => $this->textosLimpos($payload['etiquetas'] ?? []),
@@ -66,6 +74,20 @@ trait NormalizaDadosArtigo
                 : null,
             'foto' => ($payload['foto'] ?? null) instanceof UploadedFile ? $payload['foto'] : null,
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $tipoArtigoId = $this->input('tipo_artigo_id');
+
+        $this->merge([
+            'artigos_aceitos' => $this->boolean('artigos_aceitos'),
+            'titulo' => $this->htmlComTextoOuVazio($this->input('titulo')),
+            'autores_html' => $this->htmlComTextoOuVazio($this->input('autores_html')),
+            'tipo_artigo_id' => $tipoArtigoId === '' || $tipoArtigoId === null
+                ? null
+                : $tipoArtigoId,
+        ]);
     }
 
     /**
@@ -167,8 +189,20 @@ trait NormalizaDadosArtigo
         }
 
         $html = trim((string) $value);
-        $texto = trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $texto = $this->textoPlanoDeHtml($html);
 
         return $texto !== '' ? $html : null;
+    }
+
+    private function htmlComTextoOuVazio(mixed $value): string
+    {
+        $html = trim((string) ($value ?? ''));
+
+        return $this->textoPlanoDeHtml($html) !== '' ? $html : '';
+    }
+
+    private function textoPlanoDeHtml(string $html): string
+    {
+        return trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 }

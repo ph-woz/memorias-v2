@@ -12,10 +12,11 @@ class ArtigoController extends Controller
     {
         $artigo->load([
             'autores:id,artigo_id,nome,marcadores_afiliacao,ordem',
-            'referencias:id,artigo_id,texto,ordem',
-            'documentos:id,artigo_id,titulo,arquivo,url,ordem',
+            'referencias:id,artigo_id,texto,links,ordem',
+            'tipoArtigo:id,nome,nome_artigo',
+            'documentos:id,artigo_id,titulo,arquivo,nome_original,url,ordem',
             'categorias:id,nome,slug',
-            'palavrasChave:id,nome',
+            'palavrasChave:id,nome,nome_html',
             'areasTematicas:id,nome,slug',
             'etiquetas:id,nome,slug,cor',
         ]);

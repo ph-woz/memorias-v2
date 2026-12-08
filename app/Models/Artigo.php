@@ -28,12 +28,15 @@ class Artigo extends Model
 
     protected $fillable = [
         'cadastrante_id',
+        'tipo_artigo_id',
         'titulo',
         'slug',
         'doi',
+        'paginas',
         'foto',
         'resumo',
         'conteudo',
+        'autores_html',
         'titulo_referencias',
         'endereco_instituicoes',
         'autor_correspondente',
@@ -41,6 +44,7 @@ class Artigo extends Model
         'seo_descricao',
         'seo_palavras_chave',
         'status',
+        'artigos_aceitos',
         'publicado_em',
         'deletado_por',
     ];
@@ -53,8 +57,14 @@ class Artigo extends Model
     {
         return [
             'status' => StatusArtigo::class,
+            'artigos_aceitos' => 'boolean',
             'publicado_em' => 'datetime',
         ];
+    }
+
+    public function rotuloArtigosAceitos(): string
+    {
+        return $this->artigos_aceitos ? __('Yes') : __('No');
     }
 
     protected function urlFoto(): Attribute
@@ -75,6 +85,11 @@ class Artigo extends Model
     public function cadastrante(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cadastrante_id');
+    }
+
+    public function tipoArtigo(): BelongsTo
+    {
+        return $this->belongsTo(TipoArtigo::class, 'tipo_artigo_id');
     }
 
     public function deletadoPor(): BelongsTo
@@ -151,7 +166,9 @@ class Artigo extends Model
 
     public function palavrasChave(): BelongsToMany
     {
-        return $this->belongsToMany(PalavraChave::class, 'artigo_palavra_chave', 'artigo_id', 'palavra_chave_id');
+        return $this->belongsToMany(PalavraChave::class, 'artigo_palavra_chave', 'artigo_id', 'palavra_chave_id')
+            ->withPivot('ordem')
+            ->orderByPivot('ordem');
     }
 
     public function areasTematicas(): BelongsToMany
@@ -186,6 +203,7 @@ class Artigo extends Model
             $busca->whereLike('titulo', $like)
                 ->orWhereLike('resumo', $like)
                 ->orWhereLike('doi', $like)
+                ->orWhereLike('autores_html', $like)
                 ->orWhereLike('seo_titulo', $like)
                 ->orWhereLike('seo_palavras_chave', $like)
                 ->orWhereHas(
@@ -206,6 +224,112 @@ class Artigo extends Model
     public function estaPublicado(): bool
     {
         return $this->status === StatusArtigo::Publicado;
+    }
+
+    public function tituloTextoPlano(): string
+    {
+        return trim(html_entity_decode(strip_tags((string) $this->titulo), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+
+    public function autoresTextoPlano(): string
+    {
+        return trim(html_entity_decode(strip_tags((string) $this->autores_html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+
+    /**
+     * @param  list<string|array{nome: string, marcadores?: ?string}>  $autores
+     */
+    public static function htmlDeAutores(array $autores): ?string
+    {
+        $partes = [];
+
+        foreach ($autores as $autor) {
+            if (is_array($autor)) {
+                $nome = trim((string) ($autor['nome'] ?? ''));
+                $marcadores = trim((string) ($autor['marcadores'] ?? ''));
+            } else {
+                $nome = trim((string) $autor);
+                $marcadores = '';
+            }
+
+            if ($nome === '') {
+                continue;
+            }
+
+            $html = e($nome);
+
+            if ($marcadores !== '') {
+                $html .= '<sup>'.e($marcadores).'</sup>';
+            }
+
+            $partes[] = $html;
+        }
+
+        if ($partes === []) {
+            return null;
+        }
+
+        return '<p>'.implode(', ', $partes).'</p>';
+    }
+
+    /**
+     * @return list<array{nome: string, marcadores: ?string}>
+     */
+    public static function autoresDeHtml(string $autoresHtml): array
+    {
+        $html = trim($autoresHtml);
+
+        if ($html === '') {
+            return [];
+        }
+
+        // Mantém apenas <sup> (índices de afiliação) e remove o restante das tags.
+        $html = preg_replace('/<(?!\/?sup\b)[^>]*>/iu', '', $html) ?? $html;
+        $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $html = trim(preg_replace('/\s+/u', ' ', $html) ?? $html);
+
+        if (preg_match_all(
+            '/([^,<;]+?)(?:\s*<sup>\s*([^<]*?)\s*<\/sup>)?\s*(?:[,;]|$)/iu',
+            $html,
+            $matches,
+            PREG_SET_ORDER,
+        ) > 0) {
+            $autores = [];
+
+            foreach ($matches as $match) {
+                $nome = trim(strip_tags($match[1]));
+                $nome = trim(preg_replace('/\s+/u', ' ', $nome) ?? $nome);
+                $marcadores = isset($match[2]) ? preg_replace('/\s+/u', '', $match[2]) : '';
+
+                if ($nome === '') {
+                    continue;
+                }
+
+                $autores[] = [
+                    'nome' => $nome,
+                    'marcadores' => $marcadores !== '' ? $marcadores : null,
+                ];
+            }
+
+            if ($autores !== []) {
+                return $autores;
+            }
+        }
+
+        $texto = trim(strip_tags($html));
+        $partes = preg_split('/\s*[,;]\s*/u', $texto) ?: [];
+
+        return array_values(array_filter(array_map(
+            static function (string $nome): array {
+                $nome = trim(preg_replace('/\s+/u', ' ', $nome) ?? '');
+
+                return [
+                    'nome' => $nome,
+                    'marcadores' => null,
+                ];
+            },
+            $partes,
+        ), static fn (array $autor): bool => $autor['nome'] !== ''));
     }
 
     /**
@@ -231,6 +355,27 @@ class Artigo extends Model
             $this->autores()->create([
                 'nome' => $nome,
                 'marcadores_afiliacao' => $marcadores !== '' ? $marcadores : null,
+                'ordem' => $ordem,
+            ]);
+        }
+
+        $this->forceFill([
+            'autores_html' => self::htmlDeAutores($autores),
+        ])->save();
+    }
+
+    public function sincronizarAutoresHtml(?string $html): void
+    {
+        $this->forceFill([
+            'autores_html' => $html,
+        ])->save();
+
+        $this->autores()->delete();
+
+        foreach (self::autoresDeHtml((string) $html) as $ordem => $autor) {
+            $this->autores()->create([
+                'nome' => $autor['nome'],
+                'marcadores_afiliacao' => $autor['marcadores'],
                 'ordem' => $ordem,
             ]);
         }

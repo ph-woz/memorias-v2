@@ -33,6 +33,29 @@ class VinculaCitacoesNoConteudo
             $html,
         );
 
+        // Citações já limpas (ex.: conteúdo migrado do legado) mantêm o rótulo literal: "(1)", "(3-5)".
+        $html = (string) preg_replace_callback(
+            '/<sup\b[^>]*>\s*(\(\s*\d{1,3}(?:\s*[,\x{2013}\x{2014}-]\s*\d{1,3})*\s*\))\s*<\/sup>/iu',
+            function (array $ocorrencia) use (&$protegidos): string {
+                $numeros = $this->numerosDeCitacaoLimpa($ocorrencia[1]);
+
+                if ($numeros === []) {
+                    return $ocorrencia[0];
+                }
+
+                $chave = '<!--CITACAO_REF_'.count($protegidos).'-->';
+                $protegidos[$chave] = sprintf(
+                    '<button type="button" class="citacao-ref" data-refs="%s" aria-label="Abrir referência %s"><sup>%s</sup></button>',
+                    e(implode(',', $numeros)),
+                    e($this->formatarRotulo($numeros)),
+                    e(trim($ocorrencia[1])),
+                );
+
+                return $chave;
+            },
+            $html,
+        );
+
         // Garante <sup>(n, m)</sup> limpo antes de virar botão (remove anos/páginas colados).
         $html = $this->normalizarCitacoes->normalizar($html);
 
@@ -82,6 +105,30 @@ class VinculaCitacoesNoConteudo
             static fn (string $n): int => (int) $n,
             $extraidos,
         ));
+    }
+
+    /**
+     * "(1)", "(6, 7)", "(3-5)" → [1], [6, 7], [3, 4, 5]. Vazio se algo não parecer citação.
+     *
+     * @return list<int>
+     */
+    private function numerosDeCitacaoLimpa(string $texto): array
+    {
+        $numeros = [];
+
+        foreach (explode(',', trim($texto, " \t()")) as $parte) {
+            $limites = preg_split('/\s*[\x{2013}\x{2014}-]\s*/u', trim($parte)) ?: [];
+            $inicio = (int) ($limites[0] ?? 0);
+            $fim = (int) ($limites[count($limites) - 1] ?? 0);
+
+            if (count($limites) > 2 || $inicio < 1 || $fim < $inicio || $fim - $inicio > 50) {
+                return [];
+            }
+
+            array_push($numeros, ...range($inicio, $fim));
+        }
+
+        return array_values(array_unique($numeros));
     }
 
     /**

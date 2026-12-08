@@ -26,20 +26,27 @@ class ArtigoFactory extends Factory
             'resumo' => fake()->optional()->sentence(12),
             'conteudo' => fake()->paragraphs(3, true),
             'status' => StatusArtigo::Rascunho,
+            'artigos_aceitos' => false,
             'publicado_em' => null,
         ];
+    }
+
+    public function aceito(): static
+    {
+        return $this->state(fn (): array => [
+            'artigos_aceitos' => true,
+        ]);
     }
 
     public function configure(): static
     {
         return $this->afterCreating(function (Artigo $artigo): void {
-            if ($artigo->autores()->exists()) {
+            if ($artigo->autores()->exists() || filled($artigo->autores_html)) {
                 return;
             }
 
-            $artigo->autores()->create([
-                'nome' => $artigo->cadastrante?->nome ?? fake('pt_BR')->name(),
-                'ordem' => 0,
+            $artigo->sincronizarAutores([
+                $artigo->cadastrante?->nome ?? fake('pt_BR')->name(),
             ]);
         });
     }

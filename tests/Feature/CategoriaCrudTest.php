@@ -73,6 +73,74 @@ class CategoriaCrudTest extends TestCase
         $this->assertNull($categoria->foto);
     }
 
+    public function test_usuario_pode_criar_categoria_com_conteudo(): void
+    {
+        $usuario = User::factory()->create();
+
+        $response = $this->actingAs($usuario)->post(route('categorias.store'), [
+            'nome' => 'Com Conteúdo',
+            'slug' => 'com-conteudo',
+            'conteudo' => '<p>Texto rico da categoria</p>',
+        ]);
+
+        $categoria = Categoria::query()->where('slug', 'com-conteudo')->firstOrFail();
+
+        $response->assertRedirect(route('categorias.edit', $categoria));
+        $this->assertDatabaseHas('categorias', [
+            'id' => $categoria->id,
+            'conteudo' => '<p>Texto rico da categoria</p>',
+        ]);
+    }
+
+    public function test_formulario_de_categoria_exibe_editor_de_conteudo(): void
+    {
+        $usuario = User::factory()->create();
+
+        $this->actingAs($usuario)
+            ->get(route('categorias.create'))
+            ->assertOk()
+            ->assertSee(__('Conteúdo'))
+            ->assertSee('editor-conteudo', false)
+            ->assertSee('urlUploadConteudoImagem', false)
+            ->assertSee('categorias\/conteudo\/imagens', false);
+    }
+
+    public function test_usuario_pode_enviar_imagem_do_conteudo_da_categoria(): void
+    {
+        Storage::fake('public');
+
+        $usuario = User::factory()->create();
+        $imagem = UploadedFile::fake()->image('figura.jpg', 800, 600);
+
+        $response = $this->actingAs($usuario)
+            ->postJson(route('categorias.conteudo.imagens.store'), [
+                'imagem' => $imagem,
+            ]);
+
+        $response->assertOk()
+            ->assertJsonStructure(['url']);
+
+        $url = $response->json('url');
+        $this->assertIsString($url);
+        $this->assertStringContainsString('/storage/categorias/conteudo/', $url);
+
+        $arquivos = Storage::disk('public')->allFiles('categorias/conteudo');
+        $this->assertCount(1, $arquivos);
+        $this->assertStringEndsWith('.webp', $arquivos[0]);
+    }
+
+    public function test_envio_de_imagem_do_conteudo_da_categoria_exige_arquivo_valido(): void
+    {
+        Storage::fake('public');
+
+        $usuario = User::factory()->create();
+
+        $this->actingAs($usuario)
+            ->postJson(route('categorias.conteudo.imagens.store'), [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('imagem');
+    }
+
     public function test_slug_duplicado_recebe_erro_de_validacao(): void
     {
         Storage::fake('public');
@@ -119,6 +187,7 @@ class CategoriaCrudTest extends TestCase
             ->put(route('categorias.update', $categoria), [
                 'nome' => 'Nova',
                 'slug' => 'nova',
+                'conteudo' => '<p>Conteúdo atualizado</p>',
                 'seo_titulo' => 'Novo título SEO',
                 'seo_descricao' => 'Nova descrição SEO.',
                 'seo_palavras_chave' => 'nova, categoria',
@@ -129,6 +198,7 @@ class CategoriaCrudTest extends TestCase
             'id' => $categoria->id,
             'nome' => 'Nova',
             'slug' => 'nova',
+            'conteudo' => '<p>Conteúdo atualizado</p>',
             'seo_titulo' => 'Novo título SEO',
             'seo_descricao' => 'Nova descrição SEO.',
             'seo_palavras_chave' => 'nova, categoria',
@@ -231,5 +301,103 @@ class CategoriaCrudTest extends TestCase
             ->assertOk()
             ->assertSee('Viagens')
             ->assertDontSee('Receitas');
+    }
+
+    public function test_edicao_de_categoria_raiz_permite_criar_subcategoria(): void
+    {
+        $usuario = User::factory()->create();
+        $categoria = Categoria::factory()->create([
+            'nome' => 'Histórias',
+            'slug' => 'historias',
+        ]);
+
+        $this->actingAs($usuario)
+            ->get(route('categorias.edit', $categoria))
+            ->assertOk()
+            ->assertSee(__('Subcategorias'))
+            ->assertSee(__('Nova subcategoria'))
+            ->assertSee(route('categorias.create', ['parent' => $categoria->id], false), false);
+    }
+
+    public function test_usuario_pode_criar_subcategoria(): void
+    {
+        $usuario = User::factory()->create();
+        $pai = Categoria::factory()->create([
+            'nome' => 'Histórias',
+            'slug' => 'historias',
+        ]);
+
+        $response = $this->actingAs($usuario)->post(route('categorias.store'), [
+            'parent_id' => $pai->id,
+            'nome' => 'Infância',
+            'slug' => 'infancia',
+        ]);
+
+        $subcategoria = Categoria::query()->where('slug', 'infancia')->firstOrFail();
+
+        $response->assertRedirect(route('categorias.edit', $subcategoria));
+        $this->assertDatabaseHas('categorias', [
+            'id' => $subcategoria->id,
+            'parent_id' => $pai->id,
+            'nome' => 'Infância',
+            'slug' => 'infancia',
+        ]);
+
+        $this->actingAs($usuario)
+            ->get(route('categorias.edit', $pai))
+            ->assertOk()
+            ->assertSee('Infância')
+            ->assertSee('infancia');
+    }
+
+    public function test_nao_permite_criar_subcategoria_de_outra_subcategoria(): void
+    {
+        $usuario = User::factory()->create();
+        $pai = Categoria::factory()->create(['nome' => 'Pai', 'slug' => 'pai']);
+        $filho = Categoria::factory()->subcategoria($pai)->create([
+            'nome' => 'Filho',
+            'slug' => 'filho',
+        ]);
+
+        $this->actingAs($usuario)
+            ->post(route('categorias.store'), [
+                'parent_id' => $filho->id,
+                'nome' => 'Neto',
+                'slug' => 'neto',
+            ])
+            ->assertSessionHasErrors('parent_id');
+    }
+
+    public function test_index_lista_apenas_categorias_raiz_por_padrao(): void
+    {
+        $usuario = User::factory()->create();
+        $pai = Categoria::factory()->create(['nome' => 'Categoria Raiz', 'slug' => 'categoria-raiz']);
+        Categoria::factory()->subcategoria($pai)->create([
+            'nome' => 'Sub Escondida',
+            'slug' => 'sub-escondida',
+        ]);
+
+        $this->actingAs($usuario)
+            ->get(route('categorias.index'))
+            ->assertOk()
+            ->assertSee('Categoria Raiz')
+            ->assertDontSee('Sub Escondida');
+    }
+
+    public function test_excluir_categoria_raiz_exclui_subcategorias(): void
+    {
+        $usuario = User::factory()->create();
+        $pai = Categoria::factory()->create(['nome' => 'Raiz', 'slug' => 'raiz']);
+        $filho = Categoria::factory()->subcategoria($pai)->create([
+            'nome' => 'Filho Soft',
+            'slug' => 'filho-soft',
+        ]);
+
+        $this->actingAs($usuario)
+            ->delete(route('categorias.destroy', $pai))
+            ->assertRedirect(route('categorias.index'));
+
+        $this->assertSoftDeleted($pai);
+        $this->assertSoftDeleted($filho);
     }
 }

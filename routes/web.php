@@ -16,7 +16,9 @@ use App\Http\Controllers\Site\AreaTematicaController as SiteAreaTematicaControll
 use App\Http\Controllers\Site\ArtigoController as SiteArtigoController;
 use App\Http\Controllers\Site\BuscaController as SiteBuscaController;
 use App\Http\Controllers\Site\CategoriaController as SiteCategoriaController;
+use App\Http\Controllers\Site\LegadoController;
 use App\Http\Controllers\Site\PaginaController as SitePaginaController;
+use App\Http\Controllers\TipoArtigoController;
 use App\Http\Controllers\UsuarioController;
 use App\Models\Pagina;
 use Illuminate\Support\Facades\Route;
@@ -25,6 +27,9 @@ Route::post('/idioma', IdiomaController::class)->name('idioma.update');
 
 Route::get('/', HomeController::class)->name('home');
 Route::get('/busca', SiteBuscaController::class)->name('site.busca');
+Route::get('/article/keyword/{palavraChaveId}', [LegadoController::class, 'keyword'])->whereNumber('palavraChaveId')->name('site.legado.keyword');
+Route::get('/article/{legadoId}/{nomeUrl?}', [LegadoController::class, 'artigo'])->whereNumber('legadoId')->name('site.legado.artigo');
+Route::get('/content/{secao}/{arquivoId}', [LegadoController::class, 'conteudo'])->whereNumber('arquivoId')->name('site.legado.conteudo');
 Route::get('/article/{artigo:slug}', SiteArtigoController::class)->name('site.artigos.show');
 Route::get('/categoria/{categoria:slug}', SiteCategoriaController::class)->name('site.categorias.show');
 Route::get('/area/{areaTematica:slug}', SiteAreaTematicaController::class)->name('site.areas_tematicas.show');
@@ -56,6 +61,15 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
         ->names('artigos')
         ->except(['show']);
 
+    Route::post('tipos-artigos/{tipoArtigo}/restaurar', [TipoArtigoController::class, 'restore'])
+        ->withTrashed()
+        ->name('tipos_artigos.restore');
+
+    Route::resource('tipos-artigos', TipoArtigoController::class)
+        ->parameters(['tipos-artigos' => 'tipoArtigo'])
+        ->names('tipos_artigos')
+        ->except(['show']);
+
     Route::post('banners/reordenar', [BannerController::class, 'reorder'])
         ->name('banners.reorder');
 
@@ -71,6 +85,9 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
     Route::post('categorias/{categoria}/restaurar', [CategoriaController::class, 'restore'])
         ->withTrashed()
         ->name('categorias.restore');
+
+    Route::post('categorias/conteudo/imagens', [CategoriaController::class, 'storeConteudoImagem'])
+        ->name('categorias.conteudo.imagens.store');
 
     Route::resource('categorias', CategoriaController::class)
         ->parameters(['categorias' => 'categoria'])

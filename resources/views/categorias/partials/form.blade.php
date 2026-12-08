@@ -11,6 +11,8 @@
         // No create, o slug acompanha o nome. Na edição, preserva o slug até o usuário alterar.
         'slugManual' => isset($categoria) || old('slug') !== null,
         'fotoUrl' => $categoria->url_foto ?? '',
+        'conteudoHtml' => old('conteudo', $categoria->conteudo ?? ''),
+        'urlUploadConteudoImagem' => route('categorias.conteudo.imagens.store'),
         'aba' => $abaInicial,
         'seoTitulo' => old('seo_titulo', $categoria->seo_titulo ?? ''),
         'seoDescricao' => old('seo_descricao', $categoria->seo_descricao ?? ''),
@@ -103,6 +105,12 @@
                 ></span>
             </button>
             <x-input-error class="mt-2" :messages="$errors->get('foto')" />
+        </div>
+
+        <div>
+            <x-input-label for="conteudo" :value="__('Conteúdo')" />
+            @include('artigos.partials.editor-conteudo')
+            <x-input-error class="mt-2" :messages="$errors->get('conteudo')" />
         </div>
 
         <div

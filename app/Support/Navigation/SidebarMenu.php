@@ -22,6 +22,12 @@ class SidebarMenu
                 routePattern: 'artigos.*',
             ),
             new SidebarItem(
+                label: 'Tipos de Artigos',
+                route: 'tipos_artigos.index',
+                icon: 'article-types',
+                routePattern: 'tipos_artigos.*',
+            ),
+            new SidebarItem(
                 label: 'Categorias',
                 route: 'categorias.index',
                 icon: 'categories',

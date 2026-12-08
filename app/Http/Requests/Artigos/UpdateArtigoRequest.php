@@ -30,7 +30,7 @@ class UpdateArtigoRequest extends FormRequest
         $artigo = $this->route('artigo');
 
         return [
-            'titulo' => ['required', 'string', 'max:255'],
+            'titulo' => ['required', 'string', 'max:50000'],
             'slug' => [
                 'required',
                 'string',
@@ -39,15 +39,29 @@ class UpdateArtigoRequest extends FormRequest
                 Rule::unique('artigos', 'slug')->ignore($artigo->id),
             ],
             'doi' => ['nullable', 'string', 'max:255'],
+            'tipo_artigo_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('tipos_artigos', 'id')->where(function ($query) use ($artigo): void {
+                    $query->whereNull('deleted_at')
+                        ->where(function ($tipos) use ($artigo): void {
+                            $tipos->where('ativo', true);
+
+                            if ($artigo->tipo_artigo_id !== null) {
+                                $tipos->orWhere('id', $artigo->tipo_artigo_id);
+                            }
+                        });
+                }),
+            ],
             'resumo' => ['nullable', 'string', 'max:50000'],
             'conteudo' => ['required', 'string'],
             'endereco_instituicoes' => ['nullable', 'string', 'max:50000'],
             'autor_correspondente' => ['nullable', 'string', 'max:50000'],
             'status' => ['required', Rule::enum(StatusArtigo::class)],
+            'artigos_aceitos' => ['required', 'boolean'],
             'categorias' => ['nullable', 'array'],
             'categorias.*' => ['integer', 'exists:categorias,id'],
-            'autores' => ['required', 'array', 'min:1'],
-            'autores.*' => ['required', 'string', 'max:255'],
+            'autores_html' => ['required', 'string', 'max:50000'],
             'palavras_chave' => ['nullable', 'array'],
             'palavras_chave.*' => ['required', 'string', 'max:255'],
             'areas_tematicas' => ['nullable', 'array'],
@@ -75,15 +89,16 @@ class UpdateArtigoRequest extends FormRequest
             'titulo' => 'título',
             'slug' => 'slug',
             'doi' => 'DOI',
+            'tipo_artigo_id' => 'tipo de artigo',
             'resumo' => 'resumo',
             'conteudo' => 'conteúdo',
             'endereco_instituicoes' => 'endereço das instituições',
             'autor_correspondente' => 'autor correspondente',
             'status' => 'status',
+            'artigos_aceitos' => 'Accepted Articles',
             'categorias' => 'categorias',
             'categorias.*' => 'categoria',
-            'autores' => 'autores',
-            'autores.*' => 'autor',
+            'autores_html' => 'autores',
             'palavras_chave' => 'palavras-chave',
             'palavras_chave.*' => 'palavra-chave',
             'areas_tematicas' => 'áreas temáticas',

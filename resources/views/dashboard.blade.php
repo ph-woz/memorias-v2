@@ -210,7 +210,7 @@
                                 @endif
                                 <div class="min-w-0 flex-1">
                                     <a href="{{ route('artigos.edit', $artigo) }}" class="block truncate text-sm font-medium text-gray-900 hover:text-teal-800">
-                                        {{ $artigo->titulo }}
+                                        {{ $artigo->tituloTextoPlano() }}
                                     </a>
                                     <p class="mt-0.5 truncate text-xs text-gray-500">
                                         {{ $artigo->categorias->pluck('nome')->join(', ') ?: __('Sem categoria') }}

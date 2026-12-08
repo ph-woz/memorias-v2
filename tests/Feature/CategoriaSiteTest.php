@@ -34,4 +34,40 @@ class CategoriaSiteTest extends TestCase
             ->assertSee('Artigo da categoria')
             ->assertDontSee('Rascunho oculto');
     }
+
+    public function test_pagina_da_categoria_lista_subcategorias(): void
+    {
+        $pai = Categoria::factory()->create([
+            'nome' => 'Ciências',
+            'slug' => 'ciencias',
+        ]);
+        $filho = Categoria::factory()->subcategoria($pai)->create([
+            'nome' => 'Biologia',
+            'slug' => 'biologia',
+        ]);
+
+        $this->get(route('site.categorias.show', $pai))
+            ->assertOk()
+            ->assertSee('Biologia')
+            ->assertSee(route('site.categorias.show', $filho, false), false);
+
+        $this->get(route('site.categorias.show', $filho))
+            ->assertOk()
+            ->assertSee('Ciências')
+            ->assertSeeText('Subcategoria');
+    }
+
+    public function test_pagina_da_categoria_exibe_conteudo_rico(): void
+    {
+        $categoria = Categoria::factory()->create([
+            'nome' => 'Arquivo',
+            'slug' => 'arquivo',
+            'conteudo' => '<p>História da categoria no site</p>',
+        ]);
+
+        $this->get(route('site.categorias.show', $categoria))
+            ->assertOk()
+            ->assertSee('História da categoria no site', false)
+            ->assertSee('conteudo-rico', false);
+    }
 }

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><title>Prévia do PDF</title>
+<style>
+body{margin:0;background:#0b1f1c;color:#f4f1ea;font-family:Georgia,serif}
+header{padding:1rem 1.5rem;background:rgba(11,31,28,.9);position:sticky;top:0;z-index:2;display:flex;gap:.75rem;align-items:baseline}
+header span{opacity:.75;font-size:.95rem}
+main{max-width:1100px;margin:0 auto;padding:1.5rem;display:grid;gap:1.25rem}
+.page{background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.page[data-has-images="1"]{outline:2px solid #c4a35a;outline-offset:2px}
+.page-label{padding:.55rem .85rem;background:#12332d;color:#f4f1ea;font:600 .8rem/1.2 system-ui,sans-serif}
+canvas{width:100%;display:block}
+#status{opacity:.8}
+</style>
+</head><body>
+<header>
+  <strong>Prévia do PDF de origem</strong>
+  <span id="meta"></span>
+</header>
+<main id="pages"><p id="status">Abrindo PDF…</p></main>
+<script type="module">
+import * as pdfjsLib from 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs';
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs';
+
+const pdf = await pdfjsLib.getDocument('/demo-artigo.pdf').promise;
+document.getElementById('meta').textContent = `${pdf.numPages} páginas · até as figuras`;
+document.getElementById('status').remove();
+
+// Neste PDF de referência as figuras estão na página 6.
+const THROUGH_IMAGES = Math.min(pdf.numPages, 6);
+const pagesRoot = document.getElementById('pages');
+
+for (let i = 1; i <= THROUGH_IMAGES; i++) {
+  const page = await pdf.getPage(i);
+  const viewport = page.getViewport({ scale: 1.55 });
+  const wrap = document.createElement('div');
+  wrap.className = 'page';
+  wrap.id = `pdf-page-${i}`;
+  wrap.dataset.page = String(i);
+  if (i === THROUGH_IMAGES) {
+    wrap.dataset.hasImages = '1';
+  }
+
+  const label = document.createElement('div');
+  label.className = 'page-label';
+  label.textContent = i === THROUGH_IMAGES
+    ? `Página ${i} · figuras / imagens`
+    : `Página ${i}`;
+  wrap.appendChild(label);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
+  wrap.appendChild(canvas);
+  pagesRoot.appendChild(wrap);
+  await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+}
+
+document.documentElement.dataset.pdfReady = '1';
+document.documentElement.dataset.pdfThrough = String(THROUGH_IMAGES);
+</script>
+</body></html>

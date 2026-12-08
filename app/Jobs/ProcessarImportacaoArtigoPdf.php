@@ -81,11 +81,15 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
 
             $provider = is_string(config('ai.default')) ? config('ai.default') : 'openai';
             $model = is_string(config('ai.models.text')) ? config('ai.models.text') : null;
-            $modelGemini = filled($model) ? $model : 'gemini-3.8-flash';
+            $modelTexto = filled($model)
+                ? $model
+                : ($provider === 'anthropic' ? 'claude-sonnet-5-5' : 'gemini-3.8-flash');
             $geminiHabilitado = (bool) config('ai.gemini_enabled', true);
+            $usarIa = true;
 
             if (! $geminiHabilitado && $provider === 'gemini') {
                 $provider = 'local';
+                $usarIa = false;
             }
 
             $this->atualizarProgressoEtapa(15, 'Extraindo texto do PDF...');
@@ -100,7 +104,7 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
             $this->atualizarProgressoEtapa(30, 'Extraindo dados com IA...');
             $metadados = [];
 
-            if (! $geminiHabilitado) {
+            if (! $usarIa) {
                 $this->marcarFallbackIa(
                     40,
                     'Gemini desligado (AI_GEMINI_ENABLED=false). Continuando pelo layout do PDF...',
@@ -108,8 +112,8 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
             } else {
                 try {
                     $metadados = $provider === 'gemini'
-                        ? $extrairComGemini->extrairMetadados($textoPdf, $modelGemini)
-                        : $this->extrairMetadadosComLaravelAi($textoPdf, $provider, $model);
+                        ? $extrairComGemini->extrairMetadados($textoPdf, $modelTexto)
+                        : $this->extrairMetadadosComLaravelAi($textoPdf, $provider, $modelTexto);
                 } catch (ImportacaoArtigoCanceladaException $exception) {
                     throw $exception;
                 } catch (Throwable $exception) {
@@ -146,7 +150,7 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
                 $imagens,
                 $trechosNegritoPdf,
                 $provider,
-                $modelGemini,
+                $modelTexto,
                 $formatarRico,
                 $enriquecerHtml,
             );
@@ -169,7 +173,7 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
                 $resultadoTabela = $formatarTabela->montarComFallbackLocal(
                     $this->importacao->pdf_path,
                     $textosTabelas,
-                    $modelGemini,
+                    $modelTexto,
                 );
                 $tabelaPreferida = $resultadoTabela['html'];
 
@@ -213,7 +217,7 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
         array $imagens,
         array $trechosNegritoPdf,
         string $provider,
-        string $modelGemini,
+        string $modelTexto,
         FormatarConteudoRicoComGemini $formatarRico,
         EnriquecerHtmlLiteralDoPdf $enriquecerHtml,
     ): array {
@@ -221,13 +225,13 @@ class ProcessarImportacaoArtigoPdf implements ShouldQueue
         $htmlLocal = $enriquecerHtml->polir($conteudoBase, $imagens, $trechosNegritoPdf);
         $htmlFinal = $htmlLocal;
 
-        // Se a IA já falhou nos metadados, não segurar a importação 30+ min na tipografia.
+        // Tipografia rica via Gemini; com Claude/outros providers o layout local do PDF prevalece.
         if ($provider === 'gemini' && ! $this->usouFallbackIa) {
             try {
                 $rico = $formatarRico->formatarComFallback(
                     $this->importacao->pdf_path,
                     $textoPdf,
-                    $modelGemini,
+                    $modelTexto,
                     $imagens,
                 );
 

@@ -3,36 +3,35 @@
 namespace Database\Seeders;
 
 use App\Models\AreaTematica;
+use Database\Seeders\Concerns\CarregaTaxonomiasAdmin;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
 class AreaTematicaSeeder extends Seeder
 {
+    use CarregaTaxonomiasAdmin;
+
     public function run(): void
     {
-        $nomes = [
-            'História',
-            'Memória coletiva',
-            'Cultura popular',
-            'Educação',
-            'Saúde',
-            'Meio ambiente',
-            'Direitos humanos',
-            'Identidade',
-            'Gênero',
-            'Raça e etnia',
-            'Migração',
-            'Trabalho',
-            'Cidade',
-            'Campo',
-            'Tecnologia',
-        ];
+        $nomes = $this->taxonomiasDoAdmin()['areas_tematicas'];
+        $slugs = [];
 
         foreach ($nomes as $nome) {
-            AreaTematica::query()->firstOrCreate(
-                ['slug' => Str::slug($nome)],
-                ['nome' => $nome],
+            $slug = Str::slug($nome);
+            $slugs[] = $slug;
+
+            AreaTematica::withTrashed()->updateOrCreate(
+                ['slug' => $slug],
+                [
+                    'nome' => $nome,
+                    'deleted_at' => null,
+                ],
             );
         }
+
+        AreaTematica::query()
+            ->whereNotIn('slug', $slugs)
+            ->get()
+            ->each(fn (AreaTematica $area) => $area->delete());
     }
 }

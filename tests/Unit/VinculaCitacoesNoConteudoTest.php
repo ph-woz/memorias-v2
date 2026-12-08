@@ -48,4 +48,16 @@ class VinculaCitacoesNoConteudoTest extends TestCase
         $this->assertSame(1, substr_count($resultado, 'citacao-ref'));
         $this->assertSame($html, $resultado);
     }
+
+    public function test_citacao_limpa_do_legado_mantem_rotulo_literal_com_parenteses_e_intervalo(): void
+    {
+        $vincular = new VinculaCitacoesNoConteudo;
+
+        $resultado = $vincular('<p>Texto.<sup>(1)</sup> Outro<sup>(3-5)</sup> e<sup>(6, 7)</sup></p>');
+
+        $this->assertStringContainsString('data-refs="1" aria-label="Abrir referência 1"><sup>(1)</sup></button>', $resultado);
+        $this->assertStringContainsString('data-refs="3,4,5" aria-label="Abrir referência 3, 4, 5"><sup>(3-5)</sup></button>', $resultado);
+        $this->assertStringContainsString('data-refs="6,7"', $resultado);
+        $this->assertStringContainsString('<sup>(6, 7)</sup></button>', $resultado);
+    }
 }

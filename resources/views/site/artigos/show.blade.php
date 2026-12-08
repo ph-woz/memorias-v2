@@ -1,6 +1,6 @@
 @extends('layouts.site')
 
-@section('title', $artigo->titulo.' — Memórias')
+@section('title', $artigo->tituloTextoPlano().' — Memórias')
 
 @php
     $resumoTextoPlano = trim(html_entity_decode(strip_tags((string) $artigo->resumo), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
@@ -14,9 +14,17 @@
             return [
                 'numero' => $indice + 1,
                 'texto' => $normalizarReferencia->normalizar((string) $referencia->texto),
+                'html' => $normalizarReferencia->normalizarHtml((string) $referencia->texto),
+                'links' => collect($referencia->links ?? [])
+                    ->filter(fn ($link): bool => is_array($link) && preg_match('#^https?://#i', (string) ($link['url'] ?? '')) === 1)
+                    ->map(fn (array $link): array => ['texto' => (string) ($link['texto'] ?? 'Link'), 'url' => (string) $link['url']])
+                    ->values()
+                    ->all(),
             ];
         })
         ->all();
+    $volumeLegado = $artigo->categorias
+        ->first(fn ($categoria): bool => $categoria->id < \App\Support\Importacao\MapearArtigoJoomla::CATEGORIA_EXTRA_ID_OFFSET);
 @endphp
 
 @section('meta')
@@ -40,6 +48,16 @@
             @endunless
 
             <header class="mx-auto max-w-6xl px-5 sm:px-8 lg:px-10">
+                @if ($volumeLegado || $artigo->tipoArtigo)
+                    <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+                        @if ($volumeLegado)
+                            <span>Mem Inst Oswaldo Cruz, Rio de Janeiro, {{ $volumeLegado->nome }}</span>
+                        @endif
+                        @if ($artigo->tipoArtigo)
+                            <span class="text-accent-deep">{{ $artigo->tipoArtigo->rotuloNoArtigo() }}</span>
+                        @endif
+                    </div>
+                @endif
                 <p class="text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-accent-deep">
                     @if ($artigo->categorias->isNotEmpty())
                         @foreach ($artigo->categorias as $categoria)
@@ -60,14 +78,14 @@
                     @endif
                 </p>
 
-                <h1 class="mt-5 font-display text-display-sm font-semibold leading-tight text-ink lg:text-[3.25rem] lg:leading-[1.12]">
-                    {{ $artigo->titulo }}
-                </h1>
+                <div class="conteudo-rico conteudo-rico--titulo mt-5 font-display text-display-sm font-semibold leading-tight text-ink lg:text-[3.25rem] lg:leading-[1.12] [&_p]:m-0">
+                    {!! $artigo->titulo !!}
+                </div>
 
-                @if ($artigo->autores->isNotEmpty())
-                    <p class="mt-6 text-sm font-medium text-ink-muted">
-                        {!! $artigo->autores->map(fn ($autor) => $autor->nomeComMarcadoresHtml())->join(', ') !!}
-                    </p>
+                @if (filled($artigo->autores_html))
+                    <div class="conteudo-rico mt-6 text-sm font-medium text-ink-muted [&_p]:m-0">
+                        {!! $artigo->autores_html !!}
+                    </div>
                 @endif
 
                 @if (filled($artigo->endereco_instituicoes))
@@ -77,6 +95,13 @@
                             {!! $artigo->endereco_instituicoes !!}
                         </div>
                     </div>
+                @endif
+
+                @if (filled($artigo->paginas))
+                    <p class="mt-4 text-sm text-ink-muted">
+                        <span class="font-semibold text-ink">{{ __('Page') }}:</span>
+                        {{ $artigo->paginas }}
+                    </p>
                 @endif
 
                 @if ($artigo->doi)
@@ -92,6 +117,11 @@
                         </a>
                     </p>
                 @endif
+
+                <p class="mt-4 text-sm text-ink-muted">
+                    <span class="font-semibold text-ink">{{ __('Accepted Articles') }}:</span>
+                    {{ $artigo->rotuloArtigosAceitos() }}
+                </p>
 
                 @if ($artigo->documentos->isNotEmpty())
                     <div class="mt-6 flex flex-wrap items-center gap-2">
@@ -140,7 +170,7 @@
                     <div class="mt-8 border-t border-ink/10 pt-6 font-display text-ink-muted">
                         <p class="text-sm leading-relaxed">
                             <span class="font-semibold text-ink">{{ __('Key words') }}:</span>
-                            {{ $artigo->palavrasChave->pluck('nome')->join(' - ') }}
+                            {!! $artigo->palavrasChave->map(fn ($palavraChave): string => $palavraChave->nomeParaExibicao())->join(' - ') !!}
                         </p>
                     </div>
                 @endif
@@ -195,8 +225,13 @@
                     <section class="mt-14 border-t border-ink/10 pt-10">
                         <h2 class="font-display text-2xl font-semibold tracking-wide text-ink">{{ $tituloReferencias }}</h2>
                         <ol class="mt-5 list-decimal space-y-3 pl-5 text-sm leading-relaxed text-ink-muted">
-                            @foreach ($artigo->referencias as $referencia)
-                                <li id="referencia-{{ $loop->iteration }}">{{ $normalizarReferencia->normalizar((string) $referencia->texto) }}</li>
+                            @foreach ($referenciasPainel as $referencia)
+                                <li id="referencia-{{ $referencia['numero'] }}">
+                                    {!! $referencia['html'] !!}
+                                    @foreach ($referencia['links'] as $link)
+                                        <a href="{{ $link['url'] }}" target="_blank" rel="noopener noreferrer" class="ml-1 font-semibold text-accent-deep underline decoration-accent/30 underline-offset-4 hover:text-ink">{{ $link['texto'] }}</a>
+                                    @endforeach
+                                </li>
                             @endforeach
                         </ol>
                     </section>

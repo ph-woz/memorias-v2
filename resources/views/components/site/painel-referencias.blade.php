@@ -63,7 +63,16 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18 18 6M6 6l12 12"/>
                     </svg>
                 </button>
-                <p class="pr-8 text-sm leading-relaxed text-paper/95" x-text="referencia.numero + '. ' + referencia.texto"></p>
+                <p class="pr-8 text-sm leading-relaxed text-paper/95">
+                    <span x-text="referencia.numero + '. '"></span><span x-html="referencia.html ?? referencia.texto"></span>
+                </p>
+                <template x-if="referencia.links && referencia.links.length">
+                    <div class="mt-2 flex flex-wrap gap-3 pr-8">
+                        <template x-for="link in referencia.links" :key="link.url">
+                            <a :href="link.url" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold uppercase tracking-[0.14em] text-[#9fd9c8] underline underline-offset-4 hover:text-white" x-text="link.texto"></a>
+                        </template>
+                    </div>
+                </template>
             </article>
         </template>
     </div>

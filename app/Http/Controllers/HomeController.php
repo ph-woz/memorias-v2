@@ -47,6 +47,7 @@ class HomeController extends Controller
             ]);
 
         $categorias = Categoria::query()
+            ->raizes()
             ->withCount(['artigos as total_publicados' => fn ($query) => $query->publicados()])
             ->orderBy('nome')
             ->get(['id', 'nome', 'slug', 'foto']);

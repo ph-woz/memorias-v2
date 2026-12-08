@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Artigos\HtmlInlineSeguro;
 use Database\Factories\PalavraChaveFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,7 +21,20 @@ class PalavraChave extends Model
 
     protected $fillable = [
         'nome',
+        'nome_html',
     ];
+
+    /**
+     * HTML de exibição no site (itálico de nomes científicos etc.), só com marcação inline segura.
+     */
+    public function nomeParaExibicao(): string
+    {
+        if (blank($this->nome_html)) {
+            return e($this->nome);
+        }
+
+        return HtmlInlineSeguro::limpar((string) $this->nome_html);
+    }
 
     public function artigos(): BelongsToMany
     {

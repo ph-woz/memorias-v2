@@ -37,6 +37,7 @@ class SiteBuscaTest extends TestCase
             'status' => StatusArtigo::Publicado,
             'publicado_em' => now()->subDay(),
             'resumo' => 'Estudo de campo.',
+            'artigos_aceitos' => true,
         ]);
 
         Artigo::factory()->for($usuario, 'cadastrante')->create([
@@ -55,6 +56,8 @@ class SiteBuscaTest extends TestCase
         $this->get(route('site.busca', ['q' => 'vetores']))
             ->assertOk()
             ->assertSeeText('Vetores da dengue no IOC')
+            ->assertSeeText('Accepted Articles')
+            ->assertSeeText('Yes')
             ->assertDontSeeText('História da microbiologia')
             ->assertDontSeeText('Vetores em rascunho');
     }

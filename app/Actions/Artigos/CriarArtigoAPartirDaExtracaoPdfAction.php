@@ -75,7 +75,13 @@ class CriarArtigoAPartirDaExtracaoPdfAction
                 'publicado_em' => null,
             ]);
 
-            $artigo->sincronizarAutores($autores);
+            $autoresHtml = $this->texto($extracao['autores_html'] ?? null);
+
+            if ($autoresHtml !== null) {
+                $artigo->sincronizarAutoresHtml($autoresHtml);
+            } else {
+                $artigo->sincronizarAutores($autores);
+            }
             $artigo->sincronizarPalavrasChave($this->listaTextos($extracao['palavras_chave'] ?? [], 255));
             $artigo->sincronizarAreasTematicas($this->listaTextos($extracao['areas_tematicas'] ?? [], 255));
             $artigo->sincronizarReferencias($this->listaTextos($extracao['referencias'] ?? [], 10000));

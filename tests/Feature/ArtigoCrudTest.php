@@ -8,6 +8,7 @@ use App\Models\Artigo;
 use App\Models\Categoria;
 use App\Models\Etiqueta;
 use App\Models\PalavraChave;
+use App\Models\TipoArtigo;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -28,6 +29,59 @@ class ArtigoCrudTest extends TestCase
             ->assertOk();
     }
 
+    public function test_formulario_de_criacao_exibe_select_de_tipo_de_artigo(): void
+    {
+        $usuario = User::factory()->create();
+        TipoArtigo::factory()->create(['nome' => 'Ensaio']);
+        TipoArtigo::factory()->inativo()->create(['nome' => 'Tipo oculto']);
+
+        $this->actingAs($usuario)
+            ->get(route('artigos.create'))
+            ->assertOk()
+            ->assertSee(__('Tipo de artigo'))
+            ->assertSee('Ensaio')
+            ->assertDontSee('Tipo oculto');
+    }
+
+    public function test_formulario_de_criacao_exibe_categorias_em_arvore(): void
+    {
+        $usuario = User::factory()->create();
+        $pai = Categoria::factory()->create(['nome' => 'Ciências', 'slug' => 'ciencias']);
+        $filho = Categoria::factory()->subcategoria($pai)->create([
+            'nome' => 'Biologia',
+            'slug' => 'biologia',
+        ]);
+
+        $this->actingAs($usuario)
+            ->get(route('artigos.create'))
+            ->assertOk()
+            ->assertSee('data-categoria-raiz="'.$pai->id.'"', false)
+            ->assertSee('Ciências')
+            ->assertSee('Biologia')
+            ->assertSee('value="'.$filho->id.'"', false)
+            ->assertDontSee('Ciências › Biologia');
+    }
+
+    public function test_usuario_pode_salvar_tipo_de_artigo_no_artigo(): void
+    {
+        $usuario = User::factory()->create();
+        $tipoArtigo = TipoArtigo::factory()->create(['nome' => 'Resenha']);
+        $artigo = Artigo::factory()->for($usuario, 'cadastrante')->create();
+
+        $this->actingAs($usuario)
+            ->put(route('artigos.update', $artigo), [
+                'titulo' => $artigo->titulo,
+                'slug' => $artigo->slug,
+                'conteudo' => $artigo->conteudo,
+                'status' => StatusArtigo::Rascunho->value,
+                'tipo_artigo_id' => $tipoArtigo->id,
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
+            ])
+            ->assertRedirect(route('artigos.edit', $artigo));
+
+        $this->assertSame($tipoArtigo->id, $artigo->fresh()->tipo_artigo_id);
+    }
+
     public function test_usuario_autenticado_pode_criar_artigo_com_varios_autores(): void
     {
         Storage::fake('public');
@@ -45,8 +99,9 @@ class ArtigoCrudTest extends TestCase
             'conteudo' => 'Conteúdo completo do artigo.',
             'endereco_instituicoes' => "Universidade X\nRua das Flores, 100",
             'status' => StatusArtigo::Publicado->value,
+            'artigos_aceitos' => true,
             'categorias' => [$categoria->id],
-            'autores' => ['Ana Souza', 'Bruno Lima'],
+            'autores_html' => '<p>Ana Souza, Bruno Lima</p>',
             'palavras_chave' => $palavrasChave->pluck('nome')->all(),
             'seo_titulo' => 'Memória SEO',
             'seo_descricao' => 'Descrição SEO do artigo.',
@@ -64,10 +119,12 @@ class ArtigoCrudTest extends TestCase
             'slug' => 'minha-primeira-memoria',
             'doi' => '10.1000/memoria.2024.001',
             'endereco_instituicoes' => "Universidade X\nRua das Flores, 100",
+            'autores_html' => '<p>Ana Souza, Bruno Lima</p>',
             'seo_titulo' => 'Memória SEO',
             'seo_descricao' => 'Descrição SEO do artigo.',
             'seo_palavras_chave' => 'memória, família',
             'status' => StatusArtigo::Publicado->value,
+            'artigos_aceitos' => 1,
         ]);
         $this->assertDatabaseHas('artigo_categoria', [
             'artigo_id' => $artigo->id,
@@ -81,6 +138,67 @@ class ArtigoCrudTest extends TestCase
         $this->assertSame(['Ana Souza', 'Bruno Lima'], $artigo->autores->pluck('nome')->all());
         $this->assertSame([0, 1], $artigo->autores->pluck('ordem')->all());
         $this->assertCount(2, $artigo->palavrasChave);
+    }
+
+    public function test_usuario_pode_atualizar_artigos_aceitos(): void
+    {
+        $usuario = User::factory()->create();
+        $artigo = Artigo::factory()->for($usuario, 'cadastrante')->create([
+            'artigos_aceitos' => false,
+        ]);
+
+        $this->actingAs($usuario)
+            ->put(route('artigos.update', $artigo), [
+                'titulo' => $artigo->titulo,
+                'slug' => $artigo->slug,
+                'conteudo' => $artigo->conteudo,
+                'status' => StatusArtigo::Rascunho->value,
+                'artigos_aceitos' => true,
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
+            ])
+            ->assertRedirect(route('artigos.edit', $artigo));
+
+        $this->assertTrue($artigo->fresh()->artigos_aceitos);
+    }
+
+    public function test_usuario_pode_salvar_titulo_com_html(): void
+    {
+        $usuario = User::factory()->create();
+        $artigo = Artigo::factory()->for($usuario, 'cadastrante')->create([
+            'titulo' => 'Título simples',
+            'slug' => 'titulo-simples',
+        ]);
+
+        $this->actingAs($usuario)
+            ->put(route('artigos.update', $artigo), [
+                'titulo' => '<p>Memória <strong>formatada</strong></p>',
+                'slug' => 'memoria-formatada',
+                'conteudo' => $artigo->conteudo,
+                'status' => StatusArtigo::Rascunho->value,
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
+            ])
+            ->assertRedirect(route('artigos.edit', $artigo));
+
+        $artigoAtualizado = $artigo->fresh();
+
+        $this->assertSame('<p>Memória <strong>formatada</strong></p>', $artigoAtualizado->titulo);
+        $this->assertSame('Memória formatada', $artigoAtualizado->tituloTextoPlano());
+        $this->assertSame('memoria-formatada', $artigoAtualizado->slug);
+    }
+
+    public function test_titulo_somente_html_vazio_recebe_erro_de_validacao(): void
+    {
+        $usuario = User::factory()->create();
+
+        $this->actingAs($usuario)
+            ->post(route('artigos.store'), [
+                'titulo' => '<p></p>',
+                'slug' => 'sem-titulo',
+                'conteudo' => 'Conteúdo',
+                'status' => StatusArtigo::Rascunho->value,
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
+            ])
+            ->assertSessionHasErrors('titulo');
     }
 
     public function test_usuario_pode_reordenar_autores_do_artigo(): void
@@ -100,7 +218,7 @@ class ArtigoCrudTest extends TestCase
                 'resumo' => $artigo->resumo,
                 'conteudo' => $artigo->conteudo,
                 'status' => StatusArtigo::Rascunho->value,
-                'autores' => ['Segundo', 'Primeiro', 'Terceiro'],
+                'autores_html' => '<p>Segundo, Primeiro, Terceiro</p>',
                 'palavras_chave' => [],
             ])
             ->assertRedirect(route('artigos.edit', $artigo));
@@ -126,7 +244,7 @@ class ArtigoCrudTest extends TestCase
                 'conteudo' => $artigo->conteudo,
                 'status' => StatusArtigo::Rascunho->value,
                 'categorias' => [$primeira->id, $segunda->id],
-                'autores' => [$usuario->nome],
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
             ])
             ->assertRedirect(route('artigos.edit', $artigo));
 
@@ -135,6 +253,35 @@ class ArtigoCrudTest extends TestCase
         $this->assertCount(2, $artigo->categorias);
         $this->assertTrue($artigo->categorias->contains('id', $primeira->id));
         $this->assertTrue($artigo->categorias->contains('id', $segunda->id));
+    }
+
+    public function test_usuario_pode_associar_categoria_e_subcategoria_ao_artigo(): void
+    {
+        $usuario = User::factory()->create();
+        $pai = Categoria::factory()->create(['nome' => 'Arquivo', 'slug' => 'arquivo']);
+        $filho = Categoria::factory()->subcategoria($pai)->create([
+            'nome' => 'Fotografias',
+            'slug' => 'fotografias',
+        ]);
+        $artigo = Artigo::factory()->for($usuario, 'cadastrante')->create();
+
+        $this->actingAs($usuario)
+            ->put(route('artigos.update', $artigo), [
+                'titulo' => $artigo->titulo,
+                'slug' => $artigo->slug,
+                'resumo' => $artigo->resumo,
+                'conteudo' => $artigo->conteudo,
+                'status' => StatusArtigo::Rascunho->value,
+                'categorias' => [$pai->id, $filho->id],
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
+            ])
+            ->assertRedirect(route('artigos.edit', $artigo));
+
+        $artigo->refresh()->load('categorias');
+
+        $this->assertCount(2, $artigo->categorias);
+        $this->assertTrue($artigo->categorias->contains('id', $pai->id));
+        $this->assertTrue($artigo->categorias->contains('id', $filho->id));
     }
 
     public function test_usuario_pode_associar_e_criar_palavras_chave_pelo_artigo(): void
@@ -150,7 +297,7 @@ class ArtigoCrudTest extends TestCase
                 'resumo' => $artigo->resumo,
                 'conteudo' => $artigo->conteudo,
                 'status' => StatusArtigo::Rascunho->value,
-                'autores' => [$usuario->nome],
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
                 'palavras_chave' => ['Infância', 'Nova Memória'],
             ])
             ->assertRedirect(route('artigos.edit', $artigo));
@@ -176,7 +323,7 @@ class ArtigoCrudTest extends TestCase
                 'resumo' => $artigo->resumo,
                 'conteudo' => $artigo->conteudo,
                 'status' => StatusArtigo::Rascunho->value,
-                'autores' => [$usuario->nome],
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
                 'areas_tematicas' => ['História', 'Memória coletiva'],
             ])
             ->assertRedirect(route('artigos.edit', $artigo));
@@ -202,7 +349,7 @@ class ArtigoCrudTest extends TestCase
                 'resumo' => $artigo->resumo,
                 'conteudo' => $artigo->conteudo,
                 'status' => StatusArtigo::Rascunho->value,
-                'autores' => [$usuario->nome],
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
                 'etiquetas' => ['Destaque', 'Nova etiqueta'],
             ])
             ->assertRedirect(route('artigos.edit', $artigo));
@@ -306,7 +453,7 @@ class ArtigoCrudTest extends TestCase
                 'resumo' => $artigo->resumo,
                 'conteudo' => $artigo->conteudo,
                 'status' => StatusArtigo::Rascunho->value,
-                'autores' => [$usuario->nome],
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
                 'palavras_chave' => [],
                 'referencias' => [
                     'SILVA, João. Memórias do sertão. São Paulo: Editora X, 1998.',
@@ -330,7 +477,7 @@ class ArtigoCrudTest extends TestCase
                 'resumo' => $artigo->resumo,
                 'conteudo' => $artigo->conteudo,
                 'status' => StatusArtigo::Rascunho->value,
-                'autores' => [$usuario->nome],
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
                 'referencias' => [
                     'SOUZA, Maria. História oral. Rio de Janeiro: Editora Y, 2005.',
                     'SILVA, João. Memórias do sertão. São Paulo: Editora X, 1998.',
@@ -393,7 +540,7 @@ class ArtigoCrudTest extends TestCase
                 'resumo' => null,
                 'conteudo' => 'Corpo salvo',
                 'status' => StatusArtigo::Rascunho->value,
-                'autores' => [$usuario->nome],
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
                 'palavras_chave' => [],
                 'acao' => 'ver_no_site',
             ]);
@@ -449,7 +596,7 @@ class ArtigoCrudTest extends TestCase
                 'resumo' => null,
                 'conteudo' => 'Corpo atualizado',
                 'status' => StatusArtigo::Rascunho->value,
-                'autores' => [$usuario->nome],
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
                 'palavras_chave' => [],
             ])
             ->assertRedirect(route('artigos.edit', $artigo));
@@ -470,7 +617,7 @@ class ArtigoCrudTest extends TestCase
                 'slug' => 'editado-por-outro-usuario',
                 'conteudo' => 'Conteúdo',
                 'status' => StatusArtigo::Rascunho->value,
-                'autores' => ['Autor Convidado'],
+                'autores_html' => '<p>Autor Convidado</p>',
             ])
             ->assertRedirect(route('artigos.edit', $artigo));
 
@@ -543,7 +690,7 @@ class ArtigoCrudTest extends TestCase
             'slug' => 'artigo-com-documentos',
             'conteudo' => 'Conteúdo',
             'status' => StatusArtigo::Rascunho->value,
-            'autores' => [$usuario->nome],
+            'autores_html' => '<p>'.$usuario->nome.'</p>',
             'documentos' => [
                 [
                     'titulo' => 'PDF principal',
@@ -597,7 +744,7 @@ class ArtigoCrudTest extends TestCase
                 'slug' => $artigo->slug,
                 'conteudo' => $artigo->conteudo,
                 'status' => StatusArtigo::Rascunho->value,
-                'autores' => [$usuario->nome],
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
                 'documentos' => [
                     [
                         'id' => $docUrl->id,
@@ -627,7 +774,7 @@ class ArtigoCrudTest extends TestCase
                 'slug' => 'sem-origem',
                 'conteudo' => 'Conteúdo',
                 'status' => StatusArtigo::Rascunho->value,
-                'autores' => [$usuario->nome],
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
                 'documentos' => [
                     [
                         'titulo' => 'Documento incompleto',

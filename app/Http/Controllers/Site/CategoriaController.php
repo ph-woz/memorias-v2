@@ -10,6 +10,13 @@ class CategoriaController extends Controller
 {
     public function __invoke(Categoria $categoria): View
     {
+        $categoria->load([
+            'parent:id,nome,slug',
+            'filhos' => fn ($query) => $query
+                ->select(['id', 'parent_id', 'nome', 'slug'])
+                ->orderBy('nome'),
+        ]);
+
         $artigos = $categoria->artigos()
             ->publicados()
             ->with([
