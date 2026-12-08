@@ -95,20 +95,26 @@ class SiteLegadoUrlsTest extends TestCase
 
     public function test_pagina_numera_citacoes_autor_ano_como_o_legado(): void
     {
-        $artigo = $this->artigoPublicado(['conteudo' => '<p>Cases registered annually (WHO 2017). Severe (MS 2016).</p>']);
+        $artigo = $this->artigoPublicado([
+            'resumo' => '<p>Abstract cites (WHO 2017).</p>',
+            'conteudo' => '<p>Cases registered annually (WHO 2017). Severe (MS 2016).</p>',
+        ]);
 
-        foreach (['MS 2016', 'WHO 2017'] as $ordem => $rotulo) {
+        // Ordem do legado com salto (1, 3): o número exibido é a ordem, como no Joomla.
+        foreach ([1 => 'MS 2016', 3 => 'WHO 2017'] as $ordem => $rotulo) {
             ArtigoReferencia::query()->create([
                 'artigo_id' => $artigo->id,
                 'texto' => $rotulo.' reference text.',
                 'rotulo_citacao' => $rotulo,
-                'ordem' => $ordem + 1,
+                'ordem' => $ordem,
             ]);
         }
 
         $this->get(route('site.artigos.show', $artigo))
             ->assertOk()
-            ->assertSee('(<em>WHO 2017 <button type="button" class="citacao-ref" data-refs="2"', false)
+            ->assertSee('(<em>WHO 2017 <button type="button" class="citacao-ref" data-refs="3"', false)
+            ->assertSee('<li id="referencia-3" value="3">', false)
+            ->assertSee('Abstract cites (<em>WHO 2017 <button', false)
             ->assertSee('(<em>MS 2016 <button type="button" class="citacao-ref" data-refs="1"', false);
     }
 }

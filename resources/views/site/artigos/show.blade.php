@@ -5,19 +5,20 @@
 @php
     $resumoTextoPlano = trim(html_entity_decode(strip_tags((string) $artigo->resumo), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     $descricaoMeta = $artigo->seo_descricao ?: ($resumoTextoPlano !== '' ? $resumoTextoPlano : null);
+    $numerosReferencias = $artigo->numerosDasReferencias();
+    $rotulosCitacao = $artigo->referencias->values()->mapWithKeys(fn ($referencia, int $indice): array => [$numerosReferencias[$indice] => $referencia->rotulo_citacao])->all();
+    $vinculaAutorAno = app(\App\Support\Artigos\VinculaCitacoesAutorAno::class);
+    $resumoComCitacoes = $vinculaAutorAno((string) $artigo->resumo, $rotulosCitacao);
     $conteudoComCitacoes = app(\App\Support\Artigos\VinculaCitacoesNoConteudo::class)(
-        app(\App\Support\Artigos\VinculaCitacoesAutorAno::class)(
-            (string) $artigo->conteudo,
-            $artigo->referencias->values()->mapWithKeys(fn ($referencia, int $indice): array => [$indice + 1 => $referencia->rotulo_citacao])->all(),
-        ),
+        $vinculaAutorAno((string) $artigo->conteudo, $rotulosCitacao),
     );
     $normalizarReferencia = app(\App\Support\Artigos\NormalizarTextoReferencia::class);
     $tituloReferencias = $artigo->tituloSecaoReferencias();
     $referenciasPainel = $artigo->referencias
         ->values()
-        ->map(function ($referencia, int $indice) use ($normalizarReferencia): array {
+        ->map(function ($referencia, int $indice) use ($normalizarReferencia, $numerosReferencias): array {
             return [
-                'numero' => $indice + 1,
+                'numero' => $numerosReferencias[$indice],
                 'texto' => $normalizarReferencia->normalizar((string) $referencia->texto),
                 'html' => $normalizarReferencia->normalizarHtml((string) $referencia->texto),
                 'links' => collect($referencia->links ?? [])
@@ -167,7 +168,7 @@
             <div class="mx-auto max-w-6xl px-5 sm:px-8 lg:px-10">
                 @if ($resumoTextoPlano !== '')
                     <div class="conteudo-rico conteudo-rico--resumo prose prose-stone mt-14 max-w-none font-display text-ink-muted prose-a:text-accent-deep">
-                        {!! $artigo->resumo !!}
+                        {!! $resumoComCitacoes !!}
                     </div>
                 @endif
 
@@ -231,7 +232,7 @@
                         <h2 class="font-display text-2xl font-semibold tracking-wide text-ink">{{ $tituloReferencias }}</h2>
                         <ol class="mt-5 list-decimal space-y-3 pl-5 text-sm leading-relaxed text-ink-muted">
                             @foreach ($referenciasPainel as $referencia)
-                                <li id="referencia-{{ $referencia['numero'] }}">
+                                <li id="referencia-{{ $referencia['numero'] }}" value="{{ $referencia['numero'] }}">
                                     {!! $referencia['html'] !!}
                                     @foreach ($referencia['links'] as $link)
                                         <a href="{{ $link['url'] }}" target="_blank" rel="noopener noreferrer" class="ml-1 font-semibold text-accent-deep underline decoration-accent/30 underline-offset-4 hover:text-ink">{{ $link['texto'] }}</a>

@@ -108,6 +108,24 @@ class Artigo extends Model
     }
 
     /**
+     * Número exibido de cada referência (mesmos índices de $this->referencias->values()).
+     * Como no legado, usa a ordem salva, que pode ter saltos (…13, 15…); se ela for
+     * inválida ou repetida, numera em sequência.
+     *
+     * @return list<int>
+     */
+    public function numerosDasReferencias(): array
+    {
+        $ordens = $this->referencias->values()->map(fn (ArtigoReferencia $referencia): int => (int) $referencia->ordem)->all();
+
+        if ($ordens !== [] && min($ordens) > 0 && count(array_unique($ordens)) === count($ordens)) {
+            return $ordens;
+        }
+
+        return range(1, max(1, count($ordens)));
+    }
+
+    /**
      * Título da seção de referências como no PDF (ex.: REFERENCES), sem traduzir pela UI.
      */
     public function tituloSecaoReferencias(): string
