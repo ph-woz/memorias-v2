@@ -158,7 +158,6 @@
                 maxlength="255"
                 :value="old('referencia_interna', $artigo->referencia_interna ?? '')"
             />
-            <p class="mt-1 text-xs text-gray-500">{{ __('Uso interno do admin (listagens e busca). Não aparece no site.') }}</p>
             <x-input-error class="mt-2" :messages="$errors->get('referencia_interna')" />
         </div>
 
