@@ -449,35 +449,26 @@ class ArtigoController extends Controller
     }
 
     /**
-     * Lista plana de categorias com o caminho dos pais (ex.: "Vol. 120 | 2025"), em qualquer
-     * profundidade, ordenada da mais recente para a mais antiga (busca no seletor do formulário).
+     * Todas as categorias, para o seletor em cascata montar a árvore no navegador.
      *
-     * @return list<array{id: int, nome: string, pais: string}>
+     * @return list<array{id: int, nome: string, pai: int|null}>
      */
     private function opcoesCategorias(): array
     {
-        $categorias = Categoria::query()->get(['id', 'parent_id', 'nome'])->keyBy('id');
-
-        return $categorias
-            ->sortByDesc('id')
-            ->map(function (Categoria $categoria) use ($categorias): array {
-                $pais = [];
-                $atual = $categoria;
-
-                while ($atual->parent_id !== null && isset($categorias[$atual->parent_id]) && count($pais) < 10) {
-                    $atual = $categorias[$atual->parent_id];
-                    array_unshift($pais, $atual->nome);
-                }
-
-                return ['id' => $categoria->id, 'nome' => $categoria->nome, 'pais' => implode(' › ', $pais)];
-            })
-            ->values()
+        return Categoria::query()
+            ->orderBy('id')
+            ->get(['id', 'parent_id', 'nome'])
+            ->map(fn (Categoria $categoria): array => [
+                'id' => $categoria->id,
+                'nome' => $categoria->nome,
+                'pai' => $categoria->parent_id,
+            ])
             ->all();
     }
 
     /**
      * @return array{
-     *     opcoesCategorias: list<array{id: int, nome: string, pais: string}>,
+     *     opcoesCategorias: list<array{id: int, nome: string, pai: int|null}>,
      *     palavrasChave: Collection<int, PalavraChave>,
      *     areasTematicas: Collection<int, AreaTematica>,
      *     etiquetas: Collection<int, Etiqueta>,

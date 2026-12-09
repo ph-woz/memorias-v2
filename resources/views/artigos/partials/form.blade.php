@@ -435,75 +435,73 @@
         <div>
             <x-input-label for="categoria-busca" :value="__('Categorias')" />
             <script type="application/json" id="seletor-categorias-estado">@json(['opcoes' => $opcoesCategorias, 'selecionadas' => $categoriasSelecionadas])</script>
-            <div class="relative mt-1" x-data="seletorCategorias('seletor-categorias-estado')" @click.outside="fechar()">
+            <div class="mt-1 rounded-md border border-gray-300 bg-white shadow-sm" x-data="seletorCategorias('seletor-categorias-estado')">
                 <template x-for="id in selecionadas" :key="id">
                     <input type="hidden" name="categorias[]" :value="id">
                 </template>
 
-                <div
-                    class="flex min-h-[2.75rem] w-full cursor-text flex-wrap items-center gap-2 rounded-md border border-gray-300 bg-white px-2 py-2 shadow-sm focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500"
-                    @click="$refs.busca.focus()"
-                >
+                <div class="flex flex-wrap gap-2 border-b border-gray-200 px-3 py-2" x-show="selecionadas.length > 0" x-cloak>
                     <template x-for="(id, indice) in selecionadas" :key="id">
                         <span class="inline-flex max-w-full items-center gap-1 rounded bg-indigo-600 px-2 py-1 text-xs font-medium text-white" :title="caminho(id)">
                             <span class="truncate" x-text="caminho(id)"></span>
                             <button
                                 type="button"
                                 class="rounded p-0.5 leading-none hover:bg-indigo-500"
-                                @click.stop="remover(indice)"
+                                @click="remover(indice)"
                                 :aria-label="'{{ __('Remover') }} ' + caminho(id)"
                             >×</button>
                         </span>
                     </template>
+                </div>
 
+                <div class="flex items-center gap-2 border-b border-gray-200 px-3 py-2">
                     <input
                         id="categoria-busca"
-                        type="text"
+                        type="search"
                         x-ref="busca"
-                        class="min-w-[12rem] flex-1 border-0 bg-transparent p-1 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0"
-                        x-model="busca"
-                        @focus="abrir()"
-                        @input="abrir()"
-                        @keydown.enter.prevent="confirmar()"
-                        @keydown.escape.prevent="fechar()"
-                        @keydown.arrow-down.prevent="navegar(1)"
-                        @keydown.arrow-up.prevent="navegar(-1)"
-                        @keydown.backspace="removerUltimaSeVazio()"
-                        placeholder="{{ __('Digite para buscar: volume, ano, suplemento…') }}"
+                        class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                        x-model.debounce.150ms="busca"
+                        @keydown.enter.prevent
+                        @keydown.escape.prevent="limparBusca()"
+                        placeholder="{{ __('Filtrar: volume, ano, suplemento…') }}"
                         autocomplete="off"
-                        role="combobox"
-                        :aria-expanded="aberto"
                     >
+                    <button type="button" class="shrink-0 text-xs text-gray-500 hover:text-gray-700" x-show="busca === ''" @click="recolherTudo()">{{ __('Recolher tudo') }}</button>
                 </div>
 
-                <div
-                    x-show="aberto"
-                    x-cloak
-                    class="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-gray-200 bg-white shadow-lg"
-                >
-                    <p class="border-b border-gray-100 px-3 py-1.5 text-xs text-gray-500" x-text="resumoResultados"></p>
-                    <ul class="max-h-72 overflow-auto py-1" role="listbox">
-                        <template x-for="(opcao, indice) in resultados" :key="opcao.id">
-                            <li
-                                class="cursor-pointer px-3 py-2 text-sm"
-                                :class="indice === indiceAtivo ? 'bg-indigo-600 text-white' : 'text-gray-700 hover:bg-indigo-50'"
-                                @mousedown.prevent="selecionar(opcao)"
-                                @mouseenter="indiceAtivo = indice"
-                                role="option"
+                <p class="px-3 pt-2 text-xs text-gray-500" x-text="resumo"></p>
+
+                <ul class="max-h-96 overflow-auto px-1 py-1 text-sm" role="tree">
+                    <template x-for="linha in linhas" :key="linha.id">
+                        <li
+                            class="flex items-center gap-1 rounded py-0.5 pr-2 hover:bg-gray-50"
+                            :style="`padding-left: ${linha.nivel * 1.5}rem`"
+                            role="treeitem"
+                            :aria-expanded="linha.temFilhos ? linha.aberto : null"
+                        >
+                            <button
+                                type="button"
+                                class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-200"
+                                :class="linha.temFilhos ? '' : 'invisible'"
+                                @click="termos.length ? alternarNaBusca(linha.id) : alternar(linha.id)"
+                                :aria-label="(linha.aberto ? '{{ __('Recolher') }} ' : '{{ __('Expandir') }} ') + linha.nome"
                             >
-                                <span class="font-medium" x-text="opcao.nome"></span>
-                                <span
-                                    x-show="opcao.pais"
-                                    class="block text-xs"
-                                    :class="indice === indiceAtivo ? 'text-indigo-100' : 'text-gray-500'"
-                                    x-text="opcao.pais"
-                                ></span>
-                            </li>
-                        </template>
-                    </ul>
-                </div>
+                                <svg class="h-3.5 w-3.5 transition-transform" :class="linha.aberto ? 'rotate-90' : ''" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.168 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z" clip-rule="evenodd"/></svg>
+                            </button>
+                            <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1">
+                                <input
+                                    type="checkbox"
+                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                    :checked="estaSelecionada(linha.id)"
+                                    @change="alternarSelecao(linha.id)"
+                                >
+                                <span class="truncate" :class="linha.nivel === 0 ? 'font-medium text-gray-900' : 'text-gray-700'" x-text="linha.nome"></span>
+                                <span class="shrink-0 text-xs text-gray-400" x-show="linha.temFilhos" x-text="'(' + totalFilhos(linha.id) + ')'"></span>
+                            </label>
+                        </li>
+                    </template>
+                </ul>
             </div>
-            <p class="mt-1 text-xs text-gray-500">{{ __('Sem busca, mostra as categorias mais recentes. Enter adiciona a destacada.') }}</p>
             <x-input-error class="mt-2" :messages="$errors->get('categorias')" />
             <x-input-error class="mt-2" :messages="$errors->get('categorias.*')" />
         </div>

@@ -43,7 +43,7 @@ class ArtigoCrudTest extends TestCase
             ->assertDontSee('Tipo oculto');
     }
 
-    public function test_formulario_oferece_categorias_de_qualquer_nivel_para_busca_com_caminho(): void
+    public function test_formulario_envia_arvore_completa_de_categorias_para_o_seletor_em_cascata(): void
     {
         $usuario = User::factory()->create();
         $pai = Categoria::factory()->create(['nome' => 'Ciências', 'slug' => 'ciencias']);
@@ -54,12 +54,12 @@ class ArtigoCrudTest extends TestCase
             ->get(route('artigos.create'))
             ->assertOk()
             ->assertSee('x-data="seletorCategorias(\'seletor-categorias-estado\')"', false)
-            ->assertViewHas('opcoesCategorias', function (array $opcoes) use ($pai, $neto): bool {
+            ->assertViewHas('opcoesCategorias', function (array $opcoes) use ($pai, $filho, $neto): bool {
                 $porId = collect($opcoes)->keyBy('id');
 
-                return $porId[$neto->id]['pais'] === 'Ciências › Biologia'
-                    && $porId[$pai->id]['pais'] === ''
-                    && $opcoes[0]['id'] === $neto->id;
+                return $porId[$pai->id]['pai'] === null
+                    && $porId[$filho->id]['pai'] === $pai->id
+                    && $porId[$neto->id] === ['id' => $neto->id, 'nome' => '28(2) 1934', 'pai' => $filho->id];
             });
     }
 

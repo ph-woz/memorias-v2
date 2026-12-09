@@ -1911,98 +1911,92 @@ document.addEventListener('alpine:init', () => {
         const estado = estadoDeScriptJson(estadoOuId);
         const normalizar = (texto) => String(texto ?? '')
             .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[̀-ͯ]/g, '')
             .toLowerCase();
-        const opcoes = (Array.isArray(estado.opcoes) ? estado.opcoes : []).map((opcao) => ({
-            ...opcao,
-            indice: normalizar(`${opcao.nome} ${opcao.pais}`),
+        const nos = (Array.isArray(estado.opcoes) ? estado.opcoes : []).map((opcao) => ({
+            id: Number(opcao.id),
+            nome: String(opcao.nome ?? ''),
+            pai: opcao.pai === null || opcao.pai === undefined ? null : Number(opcao.pai),
+            indice: normalizar(opcao.nome).replace(/\bsuppl\b/g, 'suppl suplemento supplement'),
         }));
-        const porId = new Map(opcoes.map((opcao) => [Number(opcao.id), opcao]));
-        const LIMITE = 50;
+        const porId = new Map(nos.map((no) => [no.id, no]));
+        const filhos = new Map();
+        const raizes = [];
+
+        nos.forEach((no) => {
+            if (no.pai !== null && porId.has(no.pai) && no.pai !== no.id) {
+                if (! filhos.has(no.pai)) {
+                    filhos.set(no.pai, []);
+                }
+
+                filhos.get(no.pai).push(no);
+            } else {
+                raizes.push(no);
+            }
+        });
+
+        // Categorias principais da mais recente para a mais antiga; dentro de cada uma, na ordem de cadastro.
+        raizes.sort((a, b) => b.id - a.id);
+        filhos.forEach((lista) => lista.sort((a, b) => a.id - b.id));
+
+        const ancestrais = (id) => {
+            const lista = [];
+            let atual = porId.get(id);
+
+            while (atual && atual.pai !== null && porId.has(atual.pai) && lista.length < 10) {
+                atual = porId.get(atual.pai);
+                lista.unshift(atual);
+            }
+
+            return lista;
+        };
+
+        const selecionadasIniciais = (Array.isArray(estado.selecionadas) ? estado.selecionadas : [])
+            .map(Number)
+            .filter((id) => porId.has(id));
+        const abertosIniciais = {};
+        selecionadasIniciais.forEach((id) => ancestrais(id).forEach((no) => { abertosIniciais[no.id] = true; }));
 
         return {
             busca: '',
-            aberto: false,
-            indiceAtivo: 0,
-            selecionadas: (Array.isArray(estado.selecionadas) ? estado.selecionadas : [])
-                .map(Number)
-                .filter((id) => porId.has(id)),
+            selecionadas: selecionadasIniciais,
+            abertos: abertosIniciais,
+            recolhidosNaBusca: {},
+
+            init() {
+                this.$watch('busca', () => { this.recolhidosNaBusca = {}; });
+            },
 
             caminho(id) {
-                const opcao = porId.get(Number(id));
+                const no = porId.get(Number(id));
 
-                if (! opcao) {
+                if (! no) {
                     return `#${id}`;
                 }
 
-                return opcao.pais ? `${opcao.pais} › ${opcao.nome}` : opcao.nome;
+                return [...ancestrais(no.id), no].map((item) => item.nome).join(' › ');
             },
 
-            get encontrados() {
-                const termos = normalizar(this.busca).split(/\s+/).filter(Boolean);
-                const selecionadas = new Set(this.selecionadas);
-
-                return opcoes.filter((opcao) => ! selecionadas.has(Number(opcao.id))
-                    && termos.every((termo) => opcao.indice.includes(termo)));
+            temFilhos(id) {
+                return filhos.has(Number(id));
             },
 
-            get resultados() {
-                return this.encontrados.slice(0, LIMITE);
+            totalFilhos(id) {
+                return filhos.get(Number(id))?.length ?? 0;
             },
 
-            get resumoResultados() {
-                const total = this.encontrados.length;
-
-                if (total === 0) {
-                    return 'Nenhuma categoria encontrada.';
-                }
-
-                if (normalizar(this.busca).trim() === '') {
-                    return `Mais recentes (mostrando ${Math.min(total, LIMITE)} de ${total}). Digite para filtrar.`;
-                }
-
-                return total > LIMITE
-                    ? `${total} encontradas, mostrando ${LIMITE}. Refine a busca.`
-                    : `${total} encontrada(s).`;
+            estaSelecionada(id) {
+                return this.selecionadas.includes(Number(id));
             },
 
-            abrir() {
-                this.aberto = true;
-                this.indiceAtivo = 0;
-            },
+            alternarSelecao(id) {
+                const numero = Number(id);
+                const indice = this.selecionadas.indexOf(numero);
 
-            fechar() {
-                this.aberto = false;
-                this.indiceAtivo = 0;
-            },
-
-            navegar(delta) {
-                if (! this.aberto) {
-                    this.abrir();
-
-                    return;
-                }
-
-                const total = this.resultados.length;
-
-                if (total > 0) {
-                    this.indiceAtivo = (this.indiceAtivo + delta + total) % total;
-                }
-            },
-
-            selecionar(opcao) {
-                if (opcao && ! this.selecionadas.includes(Number(opcao.id))) {
-                    this.selecionadas.push(Number(opcao.id));
-                }
-
-                this.busca = '';
-                this.indiceAtivo = 0;
-                this.$nextTick(() => this.$refs.busca?.focus());
-            },
-
-            confirmar() {
-                if (this.aberto && this.resultados.length > 0) {
-                    this.selecionar(this.resultados[this.indiceAtivo] ?? this.resultados[0]);
+                if (indice === -1) {
+                    this.selecionadas.push(numero);
+                } else {
+                    this.selecionadas.splice(indice, 1);
                 }
             },
 
@@ -2010,10 +2004,95 @@ document.addEventListener('alpine:init', () => {
                 this.selecionadas.splice(indice, 1);
             },
 
-            removerUltimaSeVazio() {
-                if (this.busca === '' && this.selecionadas.length > 0) {
-                    this.selecionadas.pop();
+            alternar(id) {
+                this.abertos[id] = ! this.abertos[id];
+            },
+
+            recolherTudo() {
+                this.abertos = {};
+            },
+
+            get termos() {
+                return normalizar(this.busca).split(/\s+/).filter(Boolean);
+            },
+
+            /**
+             * Ids que aparecem na busca: as categorias que batem, os pais delas (para manter a
+             * cascata) e os filhos (para escolher um número dentro de um volume encontrado).
+             */
+            get visiveisNaBusca() {
+                const termos = this.termos;
+
+                if (termos.length === 0) {
+                    return null;
                 }
+
+                const visiveis = new Set();
+                const incluirDescendentes = (id) => (filhos.get(id) ?? []).forEach((filho) => {
+                    visiveis.add(filho.id);
+                    incluirDescendentes(filho.id);
+                });
+
+                nos.forEach((no) => {
+                    const texto = [...ancestrais(no.id), no].map((item) => item.indice).join(' ');
+
+                    if (termos.every((termo) => texto.includes(termo))) {
+                        visiveis.add(no.id);
+                        ancestrais(no.id).forEach((pai) => visiveis.add(pai.id));
+                        incluirDescendentes(no.id);
+                    }
+                });
+
+                return visiveis;
+            },
+
+            /** Linhas da árvore visíveis agora, já achatadas com o nível de recuo. */
+            get linhas() {
+                const visiveis = this.visiveisNaBusca;
+                const buscando = visiveis !== null;
+                const linhas = [];
+                const percorrer = (lista, nivel) => {
+                    lista.forEach((no) => {
+                        if (buscando && ! visiveis.has(no.id)) {
+                            return;
+                        }
+
+                        const filhosVisiveis = (filhos.get(no.id) ?? []).filter((filho) => ! buscando || visiveis.has(filho.id));
+                        const aberto = buscando
+                            ? filhosVisiveis.length > 0 && ! this.recolhidosNaBusca[no.id]
+                            : Boolean(this.abertos[no.id]);
+
+                        linhas.push({ id: no.id, nome: no.nome, nivel, temFilhos: filhos.has(no.id), aberto });
+
+                        if (aberto) {
+                            percorrer(filhosVisiveis, nivel + 1);
+                        }
+                    });
+                };
+
+                percorrer(raizes, 0);
+
+                return linhas;
+            },
+
+            get resumo() {
+                if (this.termos.length === 0) {
+                    return `${raizes.length} categorias principais. Clique em ▸ para ver as subcategorias.`;
+                }
+
+                const total = this.visiveisNaBusca.size;
+
+                return total === 0 ? 'Nenhuma categoria encontrada.' : `${total} categoria(s) na busca.`;
+            },
+
+            alternarNaBusca(id) {
+                // Na busca a cascata vem toda aberta; aqui só se recolhe um ramo, sem mexer na árvore normal.
+                this.recolhidosNaBusca[id] = ! this.recolhidosNaBusca[id];
+            },
+
+            limparBusca() {
+                this.busca = '';
+                this.$refs.busca?.focus();
             },
         };
     });
