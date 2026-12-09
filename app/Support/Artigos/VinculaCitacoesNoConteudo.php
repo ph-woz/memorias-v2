@@ -14,8 +14,9 @@ class VinculaCitacoesNoConteudo
      * Transforma marcações de citação no HTML do artigo em botões clicáveis
      * que abrem o painel lateral de referências (números 1-based).
      *
-     * @param  list<int>|null  $numerosExistentes  quando informado, só esses números viram link
-     *                                             (como no legado, citação sem referência cadastrada fica como texto)
+     * @param  list<int>|null  $numerosExistentes  quando informado, citações no formato "(n)" só viram link
+     *                                             para esses números (como no legado, citação sem referência
+     *                                             cadastrada fica como texto)
      */
     public function __invoke(string $html, ?array $numerosExistentes = null): string
     {
@@ -85,7 +86,7 @@ class VinculaCitacoesNoConteudo
 
         $html = (string) preg_replace_callback(
             '/<sup\b([^>]*)>(.*?)<\/sup>/is',
-            function (array $ocorrencia) use ($numerosExistentes): string {
+            function (array $ocorrencia): string {
                 $atributos = $ocorrencia[1] ?? '';
                 $interno = $ocorrencia[2] ?? '';
 
@@ -102,13 +103,6 @@ class VinculaCitacoesNoConteudo
                     return $ocorrencia[0];
                 }
 
-                $validos = $this->somenteExistentes($numeros, $numerosExistentes);
-
-                if ($validos === []) {
-                    return $ocorrencia[0];
-                }
-
-                $numeros = $validos;
                 $refs = implode(',', $numeros);
                 $rotulo = $this->formatarRotulo($numeros);
 
