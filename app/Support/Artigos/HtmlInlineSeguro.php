@@ -12,6 +12,12 @@ class HtmlInlineSeguro
 
     public static function limpar(string $html): string
     {
+        // O legado às vezes guarda a marcação já codificada ("&lt;p&gt;…", até em dobro) e a
+        // exibe decodificada: desfaz a codificação antes de filtrar as tags.
+        for ($tentativa = 0; $tentativa < 3 && preg_match('/&(?:amp;)*lt;\/?[a-z]/i', $html) === 1; $tentativa++) {
+            $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+
         $html = str_ireplace(['<br>', '<br/>', '<br />'], ' ', $html);
         $html = strip_tags($html, self::TAGS_PERMITIDAS);
         $html = (string) preg_replace('/<(\/?)('.implode('|', self::TAGS_PERMITIDAS).')\b[^>]*>/i', '<$1$2>', $html);

@@ -80,4 +80,25 @@ class VinculaCitacoesNoConteudoTest extends TestCase
         $this->assertStringContainsString('data-refs="2"', $resultado);
         $this->assertStringNotContainsString('data-refs="235"', $resultado);
     }
+
+    public function test_junta_citacao_partida_em_varios_sup_sem_perder_parenteses(): void
+    {
+        $html = '<p>Fim.<sup>(11</sup><sup>)</sup> Outro.<sup>(1</sup><sup>3)</sup> Mais.<sup>(</sup><sup>7,13)</sup></p>';
+
+        $resultado = (new VinculaCitacoesNoConteudo)($html);
+
+        $this->assertStringContainsString('data-refs="11" aria-label="Abrir referência 11"><sup>(11)</sup></button>', $resultado);
+        $this->assertStringContainsString('data-refs="13" aria-label="Abrir referência 13"><sup>(13)</sup></button>', $resultado);
+        $this->assertStringContainsString('data-refs="7,13" aria-label="Abrir referência 7, 13"><sup>(7,13)</sup></button>', $resultado);
+    }
+
+    public function test_texto_com_citacoes_entre_parenteses_preserva_sobrescritos_numericos(): void
+    {
+        $html = '<p>Proteins.<sup>(6)</sup> FAK at Tyr<sup>397</sup> (pY<sup>397</sup>), σ<sup>54</sup>-dependent, 10 cm<sup>2</sup>.</p>';
+
+        $resultado = (new VinculaCitacoesNoConteudo)($html);
+
+        $this->assertStringContainsString('data-refs="6"', $resultado);
+        $this->assertStringContainsString('Tyr<sup>397</sup> (pY<sup>397</sup>), σ<sup>54</sup>-dependent, 10 cm<sup>2</sup>.', $resultado);
+    }
 }

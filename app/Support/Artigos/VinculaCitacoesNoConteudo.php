@@ -4,6 +4,8 @@ namespace App\Support\Artigos;
 
 class VinculaCitacoesNoConteudo
 {
+    private const CITACAO_COM_PARENTESES = '/<sup\b[^>]*>\s*(\(\s*\d{1,3}(?:\s*[,\x{2013}\x{2014}-]\s*\d{1,3})*\s*\))\s*<\/sup>/iu';
+
     public function __construct(
         private readonly NormalizarCitacoesNoHtml $normalizarCitacoes = new NormalizarCitacoesNoHtml,
     ) {}
@@ -36,12 +38,15 @@ class VinculaCitacoesNoConteudo
             $html,
         );
 
-        // Legado às vezes parte a citação em dois <sup>: "<sup>(</sup><sup>7,13,14)</sup>".
-        $html = (string) preg_replace('/<sup\b[^>]*>\s*\(\s*<\/sup>\s*<sup\b[^>]*>/i', '<sup>(', $html);
+        $html = $this->juntarCitacaoPartida($html);
+
+        // Texto que cita no formato "(n)" (legado e importação de PDF): sobrescritos numéricos
+        // soltos são expoentes/marcadores (σ⁵⁴, Tyr³⁹⁷, cm²), não citações — como no legado.
+        $usaParenteses = preg_match(self::CITACAO_COM_PARENTESES, $html) === 1;
 
         // Citações já limpas (ex.: conteúdo migrado do legado) mantêm o rótulo literal: "(1)", "(3-5)".
         $html = (string) preg_replace_callback(
-            '/<sup\b[^>]*>\s*(\(\s*\d{1,3}(?:\s*[,\x{2013}\x{2014}-]\s*\d{1,3})*\s*\))\s*<\/sup>/iu',
+            self::CITACAO_COM_PARENTESES,
             function (array $ocorrencia) use (&$protegidos, $numerosExistentes): string {
                 $numeros = $this->numerosDeCitacaoLimpa($ocorrencia[1]);
 
@@ -70,6 +75,10 @@ class VinculaCitacoesNoConteudo
             },
             $html,
         );
+
+        if ($usaParenteses) {
+            return str_replace(array_keys($protegidos), array_values($protegidos), $html);
+        }
 
         // Garante <sup>(n, m)</sup> limpo antes de virar botão (remove anos/páginas colados).
         $html = $this->normalizarCitacoes->normalizar($html);
@@ -114,6 +123,33 @@ class VinculaCitacoesNoConteudo
         );
 
         return str_replace(array_keys($protegidos), array_values($protegidos), $html);
+    }
+
+    /**
+     * O legado às vezes parte a citação em vários <sup> adjacentes: "<sup>(</sup><sup>7,13)</sup>",
+     * "<sup>(11</sup><sup>)</sup>", "<sup>(1</sup><sup>3)</sup>". Junta quando o conjunto vira "(n)".
+     */
+    private function juntarCitacaoPartida(string $html): string
+    {
+        $padrao = '/<sup\b[^>]*>([^<]*)<\/sup>\s*<sup\b[^>]*>([^<]*)<\/sup>/i';
+
+        for ($tentativa = 0; $tentativa < 3; $tentativa++) {
+            $antes = $html;
+            $html = (string) preg_replace_callback($padrao, function (array $partes): string {
+                $juntas = $partes[1].$partes[2];
+
+                return preg_match(self::CITACAO_COM_PARENTESES, '<sup>'.$juntas.'</sup>') === 1
+                    || preg_match('/^\s*\(\s*[\d,\s\x{2013}\x{2014}-]*$/u', $juntas) === 1
+                    ? '<sup>'.$juntas.'</sup>'
+                    : $partes[0];
+            }, $html);
+
+            if ($html === $antes) {
+                break;
+            }
+        }
+
+        return $html;
     }
 
     /**
