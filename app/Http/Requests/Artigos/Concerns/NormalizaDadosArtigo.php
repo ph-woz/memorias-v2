@@ -12,6 +12,7 @@ trait NormalizaDadosArtigo
     /**
      * @return array{
      *     titulo: string,
+     *     referencia_interna: ?string,
      *     slug: string,
      *     doi: ?string,
      *     tipo_artigo_id: ?int,
@@ -44,6 +45,7 @@ trait NormalizaDadosArtigo
 
         return [
             'titulo' => $titulo,
+            'referencia_interna' => $this->textoOpcional($payload['referencia_interna'] ?? null),
             'slug' => trim((string) ($payload['slug'] ?? '')) !== ''
                 ? (string) $payload['slug']
                 : $this->textoPlanoDeHtml($titulo),

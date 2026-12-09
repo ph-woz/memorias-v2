@@ -28,6 +28,7 @@ class StoreArtigoRequest extends FormRequest
     {
         return [
             'titulo' => ['required', 'string', 'max:50000'],
+            'referencia_interna' => ['nullable', 'string', 'max:255'],
             'slug' => [
                 'required',
                 'string',
@@ -76,6 +77,7 @@ class StoreArtigoRequest extends FormRequest
     {
         return [
             'titulo' => 'título',
+            'referencia_interna' => 'referência interna',
             'slug' => 'slug',
             'doi' => 'DOI',
             'tipo_artigo_id' => 'tipo de artigo',

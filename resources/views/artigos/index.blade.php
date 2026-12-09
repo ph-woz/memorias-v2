@@ -61,7 +61,7 @@
                         type="search"
                         class="block min-w-0 flex-1"
                         :value="$busca"
-                        placeholder="{{ __('Buscar por título ou slug...') }}"
+                        placeholder="{{ __('Buscar por título, referência interna ou slug...') }}"
                     />
                     <x-filtro-multi-select
                         name="categorias[]"

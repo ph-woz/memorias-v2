@@ -11,8 +11,11 @@ class VinculaCitacoesNoConteudo
     /**
      * Transforma marcações de citação no HTML do artigo em botões clicáveis
      * que abrem o painel lateral de referências (números 1-based).
+     *
+     * @param  list<int>|null  $numerosExistentes  quando informado, só esses números viram link
+     *                                             (como no legado, citação sem referência cadastrada fica como texto)
      */
-    public function __invoke(string $html): string
+    public function __invoke(string $html, ?array $numerosExistentes = null): string
     {
         $html = trim($html);
 
@@ -39,7 +42,7 @@ class VinculaCitacoesNoConteudo
         // Citações já limpas (ex.: conteúdo migrado do legado) mantêm o rótulo literal: "(1)", "(3-5)".
         $html = (string) preg_replace_callback(
             '/<sup\b[^>]*>\s*(\(\s*\d{1,3}(?:\s*[,\x{2013}\x{2014}-]\s*\d{1,3})*\s*\))\s*<\/sup>/iu',
-            function (array $ocorrencia) use (&$protegidos): string {
+            function (array $ocorrencia) use (&$protegidos, $numerosExistentes): string {
                 $numeros = $this->numerosDeCitacaoLimpa($ocorrencia[1]);
 
                 if ($numeros === []) {
@@ -47,6 +50,15 @@ class VinculaCitacoesNoConteudo
                 }
 
                 $chave = '<!--CITACAO_REF_'.count($protegidos).'-->';
+                $numeros = $this->somenteExistentes($numeros, $numerosExistentes);
+
+                if ($numeros === []) {
+                    // Sem referência cadastrada: o legado mostra o rótulo como texto, sem link.
+                    $protegidos[$chave] = '<sup>'.e(trim($ocorrencia[1])).'</sup>';
+
+                    return $chave;
+                }
+
                 $protegidos[$chave] = sprintf(
                     '<button type="button" class="citacao-ref" data-refs="%s" aria-label="Abrir referência %s"><sup>%s</sup></button>',
                     e(implode(',', $numeros)),
@@ -64,7 +76,7 @@ class VinculaCitacoesNoConteudo
 
         $html = (string) preg_replace_callback(
             '/<sup\b([^>]*)>(.*?)<\/sup>/is',
-            function (array $ocorrencia): string {
+            function (array $ocorrencia) use ($numerosExistentes): string {
                 $atributos = $ocorrencia[1] ?? '';
                 $interno = $ocorrencia[2] ?? '';
 
@@ -81,6 +93,13 @@ class VinculaCitacoesNoConteudo
                     return $ocorrencia[0];
                 }
 
+                $validos = $this->somenteExistentes($numeros, $numerosExistentes);
+
+                if ($validos === []) {
+                    return $ocorrencia[0];
+                }
+
+                $numeros = $validos;
                 $refs = implode(',', $numeros);
                 $rotulo = $this->formatarRotulo($numeros);
 
@@ -95,6 +114,20 @@ class VinculaCitacoesNoConteudo
         );
 
         return str_replace(array_keys($protegidos), array_values($protegidos), $html);
+    }
+
+    /**
+     * @param  list<int>  $numeros
+     * @param  list<int>|null  $existentes
+     * @return list<int>
+     */
+    private function somenteExistentes(array $numeros, ?array $existentes): array
+    {
+        if ($existentes === null) {
+            return $numeros;
+        }
+
+        return array_values(array_intersect($numeros, $existentes));
     }
 
     /**

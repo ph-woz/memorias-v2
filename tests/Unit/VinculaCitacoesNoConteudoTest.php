@@ -68,4 +68,16 @@ class VinculaCitacoesNoConteudoTest extends TestCase
         $this->assertStringContainsString('data-refs="7,13,14"', $resultado);
         $this->assertStringContainsString('<sup>(7,13,14)</sup></button>', $resultado);
     }
+
+    public function test_citacao_sem_referencia_cadastrada_fica_como_texto_como_no_legado(): void
+    {
+        $html = '<p>Contentious.<sup>(235)</sup> Severe.<sup>(50, 51)</sup> Other<sup>(2)</sup></p>';
+
+        $resultado = (new VinculaCitacoesNoConteudo)($html, [1, 2, 50]);
+
+        $this->assertStringContainsString('Contentious.<sup>(235)</sup>', $resultado);
+        $this->assertStringContainsString('data-refs="50" aria-label="Abrir referência 50"><sup>(50, 51)</sup>', $resultado);
+        $this->assertStringContainsString('data-refs="2"', $resultado);
+        $this->assertStringNotContainsString('data-refs="235"', $resultado);
+    }
 }

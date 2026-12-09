@@ -117,4 +117,18 @@ class SiteLegadoUrlsTest extends TestCase
             ->assertSee('Abstract cites (<em>WHO 2017 <button', false)
             ->assertSee('(<em>MS 2016 <button type="button" class="citacao-ref" data-refs="1"', false);
     }
+
+    public function test_urls_de_volume_e_suplemento_do_legado_redirecionam_para_a_categoria(): void
+    {
+        $categoria = Categoria::factory()->create(['nome' => 'VOLUME 120 | 2025']);
+
+        foreach (['/content/past-issues/past/', '/content/supplements/supplement/', '/content/past/'] as $prefixo) {
+            $this->get($prefixo.$categoria->id)
+                ->assertStatus(301)
+                ->assertRedirect(route('site.categorias.show', $categoria));
+        }
+
+        $this->get('/content/past-issues/past/999999')->assertNotFound();
+        $this->get('/content/new-articles/'.$categoria->id)->assertNotFound();
+    }
 }

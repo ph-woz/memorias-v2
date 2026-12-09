@@ -11,6 +11,7 @@
     $resumoComCitacoes = $vinculaAutorAno((string) $artigo->resumo, $rotulosCitacao);
     $conteudoComCitacoes = app(\App\Support\Artigos\VinculaCitacoesNoConteudo::class)(
         $vinculaAutorAno((string) $artigo->conteudo, $rotulosCitacao),
+        $artigo->referencias->isNotEmpty() ? $numerosReferencias : null,
     );
     $normalizarReferencia = app(\App\Support\Artigos\NormalizarTextoReferencia::class);
     $tituloReferencias = $artigo->tituloSecaoReferencias();

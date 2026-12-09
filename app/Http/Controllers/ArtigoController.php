@@ -80,7 +80,7 @@ class ArtigoController extends Controller
             ])
             ->when(
                 $busca !== '',
-                fn ($query) => $query->whereAny(['titulo', 'slug'], 'like', '%'.$busca.'%'),
+                fn ($query) => $query->whereAny(['titulo', 'referencia_interna', 'slug'], 'like', '%'.$busca.'%'),
             )
             ->when(
                 $categoriaIds !== [],
@@ -175,6 +175,7 @@ class ArtigoController extends Controller
             $artigo = Artigo::query()->create([
                 'cadastrante_id' => $request->user()->id,
                 'titulo' => $dados['titulo'],
+                'referencia_interna' => $dados['referencia_interna'],
                 'slug' => $this->slugGenerator->generate(Artigo::class, $dados['slug']),
                 'doi' => $dados['doi'],
                 'tipo_artigo_id' => $dados['tipo_artigo_id'],
@@ -366,6 +367,7 @@ class ArtigoController extends Controller
 
             $atributos = [
                 'titulo' => $dados['titulo'],
+                'referencia_interna' => $dados['referencia_interna'],
                 'slug' => $slug,
                 'doi' => $dados['doi'],
                 'tipo_artigo_id' => $dados['tipo_artigo_id'],
@@ -447,8 +449,35 @@ class ArtigoController extends Controller
     }
 
     /**
+     * Lista plana de categorias com o caminho dos pais (ex.: "Vol. 120 | 2025"), em qualquer
+     * profundidade, ordenada da mais recente para a mais antiga (busca no seletor do formulário).
+     *
+     * @return list<array{id: int, nome: string, pais: string}>
+     */
+    private function opcoesCategorias(): array
+    {
+        $categorias = Categoria::query()->get(['id', 'parent_id', 'nome'])->keyBy('id');
+
+        return $categorias
+            ->sortByDesc('id')
+            ->map(function (Categoria $categoria) use ($categorias): array {
+                $pais = [];
+                $atual = $categoria;
+
+                while ($atual->parent_id !== null && isset($categorias[$atual->parent_id]) && count($pais) < 10) {
+                    $atual = $categorias[$atual->parent_id];
+                    array_unshift($pais, $atual->nome);
+                }
+
+                return ['id' => $categoria->id, 'nome' => $categoria->nome, 'pais' => implode(' › ', $pais)];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
      * @return array{
-     *     categorias: Collection<int, Categoria>,
+     *     opcoesCategorias: list<array{id: int, nome: string, pais: string}>,
      *     palavrasChave: Collection<int, PalavraChave>,
      *     areasTematicas: Collection<int, AreaTematica>,
      *     etiquetas: Collection<int, Etiqueta>,
@@ -459,15 +488,7 @@ class ArtigoController extends Controller
     private function dadosFormulario(?Artigo $artigo = null): array
     {
         return [
-            'categorias' => Categoria::query()
-                ->raizes()
-                ->with([
-                    'filhos' => fn ($query) => $query
-                        ->orderBy('nome')
-                        ->select(['id', 'parent_id', 'nome']),
-                ])
-                ->orderBy('nome')
-                ->get(['id', 'parent_id', 'nome']),
+            'opcoesCategorias' => $this->opcoesCategorias(),
             'palavrasChave' => PalavraChave::query()->orderBy('nome')->get(['id', 'nome']),
             'areasTematicas' => AreaTematica::query()->orderBy('nome')->get(['id', 'nome']),
             'etiquetas' => Etiqueta::query()->orderBy('nome')->get(['id', 'nome', 'cor', 'slug']),

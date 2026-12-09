@@ -30,6 +30,7 @@ class Artigo extends Model
         'cadastrante_id',
         'tipo_artigo_id',
         'titulo',
+        'referencia_interna',
         'slug',
         'doi',
         'paginas',

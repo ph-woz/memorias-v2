@@ -1903,6 +1903,121 @@ document.addEventListener('alpine:init', () => {
 
     Alpine.data('artigoFormulario', (estadoOuId = {}) => criarArtigoFormulario(estadoDeScriptJson(estadoOuId)));
 
+    /**
+     * Seletor de categorias com busca (milhares de volumes/números): etiquetas com o caminho
+     * completo, busca sem acento por nome ou pais e navegação por teclado.
+     */
+    Alpine.data('seletorCategorias', (estadoOuId = {}) => {
+        const estado = estadoDeScriptJson(estadoOuId);
+        const normalizar = (texto) => String(texto ?? '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase();
+        const opcoes = (Array.isArray(estado.opcoes) ? estado.opcoes : []).map((opcao) => ({
+            ...opcao,
+            indice: normalizar(`${opcao.nome} ${opcao.pais}`),
+        }));
+        const porId = new Map(opcoes.map((opcao) => [Number(opcao.id), opcao]));
+        const LIMITE = 50;
+
+        return {
+            busca: '',
+            aberto: false,
+            indiceAtivo: 0,
+            selecionadas: (Array.isArray(estado.selecionadas) ? estado.selecionadas : [])
+                .map(Number)
+                .filter((id) => porId.has(id)),
+
+            caminho(id) {
+                const opcao = porId.get(Number(id));
+
+                if (! opcao) {
+                    return `#${id}`;
+                }
+
+                return opcao.pais ? `${opcao.pais} › ${opcao.nome}` : opcao.nome;
+            },
+
+            get encontrados() {
+                const termos = normalizar(this.busca).split(/\s+/).filter(Boolean);
+                const selecionadas = new Set(this.selecionadas);
+
+                return opcoes.filter((opcao) => ! selecionadas.has(Number(opcao.id))
+                    && termos.every((termo) => opcao.indice.includes(termo)));
+            },
+
+            get resultados() {
+                return this.encontrados.slice(0, LIMITE);
+            },
+
+            get resumoResultados() {
+                const total = this.encontrados.length;
+
+                if (total === 0) {
+                    return 'Nenhuma categoria encontrada.';
+                }
+
+                if (normalizar(this.busca).trim() === '') {
+                    return `Mais recentes (mostrando ${Math.min(total, LIMITE)} de ${total}). Digite para filtrar.`;
+                }
+
+                return total > LIMITE
+                    ? `${total} encontradas, mostrando ${LIMITE}. Refine a busca.`
+                    : `${total} encontrada(s).`;
+            },
+
+            abrir() {
+                this.aberto = true;
+                this.indiceAtivo = 0;
+            },
+
+            fechar() {
+                this.aberto = false;
+                this.indiceAtivo = 0;
+            },
+
+            navegar(delta) {
+                if (! this.aberto) {
+                    this.abrir();
+
+                    return;
+                }
+
+                const total = this.resultados.length;
+
+                if (total > 0) {
+                    this.indiceAtivo = (this.indiceAtivo + delta + total) % total;
+                }
+            },
+
+            selecionar(opcao) {
+                if (opcao && ! this.selecionadas.includes(Number(opcao.id))) {
+                    this.selecionadas.push(Number(opcao.id));
+                }
+
+                this.busca = '';
+                this.indiceAtivo = 0;
+                this.$nextTick(() => this.$refs.busca?.focus());
+            },
+
+            confirmar() {
+                if (this.aberto && this.resultados.length > 0) {
+                    this.selecionar(this.resultados[this.indiceAtivo] ?? this.resultados[0]);
+                }
+            },
+
+            remover(indice) {
+                this.selecionadas.splice(indice, 1);
+            },
+
+            removerUltimaSeVazio() {
+                if (this.busca === '' && this.selecionadas.length > 0) {
+                    this.selecionadas.pop();
+                }
+            },
+        };
+    });
+
     Alpine.data('paginaFormulario', (estadoOuId = {}) => {
         const estadoInicial = estadoDeScriptJson(estadoOuId);
         const form = criarArtigoFormulario({

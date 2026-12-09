@@ -103,6 +103,7 @@ class MapearArtigoJoomla
             'cadastrante_id' => $cadastranteId,
             'tipo_artigo_id' => $tipoId > 0 ? $tipoId : null,
             'titulo' => $titulo,
+            'referencia_interna' => $this->texto($row->nome ?? null),
             'slug' => $this->slug($row->nome_url ?? null, $id, $titulo),
             'doi' => $this->texto($row->doi),
             'paginas' => $this->texto($row->pages ?? null),

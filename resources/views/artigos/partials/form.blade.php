@@ -149,7 +149,21 @@
 
     <div x-show="aba === 'principal'" x-cloak class="space-y-6">
         <div>
-            <x-input-label for="titulo" :value="__('Título')" />
+            <x-input-label for="referencia_interna" :value="__('Referência interna')" />
+            <x-text-input
+                id="referencia_interna"
+                name="referencia_interna"
+                type="text"
+                class="mt-1 block w-full"
+                maxlength="255"
+                :value="old('referencia_interna', $artigo->referencia_interna ?? '')"
+            />
+            <p class="mt-1 text-xs text-gray-500">{{ __('Uso interno do admin (listagens e busca). Não aparece no site.') }}</p>
+            <x-input-error class="mt-2" :messages="$errors->get('referencia_interna')" />
+        </div>
+
+        <div>
+            <x-input-label for="titulo" :value="__('Título (exibido no site)')" />
             @include('artigos.partials.editor-rico-campo', [
                 'name' => 'titulo',
                 'label' => __('Título'),
@@ -420,42 +434,77 @@
         </div>
 
         <div>
-            <x-input-label :value="__('Categorias')" />
-            <div class="mt-2 space-y-3 rounded-md border border-gray-200 bg-white px-3 py-3">
-                @forelse ($categorias as $categoria)
-                    <div class="space-y-2" data-categoria-raiz="{{ $categoria->id }}">
-                        <label class="flex cursor-pointer items-center gap-2 text-sm font-medium text-gray-800 hover:text-indigo-700">
-                            <input
-                                type="checkbox"
-                                name="categorias[]"
-                                value="{{ $categoria->id }}"
-                                class="h-3.5 w-3.5 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                                @checked(in_array($categoria->id, $categoriasSelecionadas, true))
-                            >
-                            <span>{{ $categoria->nome }}</span>
-                        </label>
+            <x-input-label for="categoria-busca" :value="__('Categorias')" />
+            <script type="application/json" id="seletor-categorias-estado">@json(['opcoes' => $opcoesCategorias, 'selecionadas' => $categoriasSelecionadas])</script>
+            <div class="relative mt-1" x-data="seletorCategorias('seletor-categorias-estado')" @click.outside="fechar()">
+                <template x-for="id in selecionadas" :key="id">
+                    <input type="hidden" name="categorias[]" :value="id">
+                </template>
 
-                        @if ($categoria->filhos->isNotEmpty())
-                            <div class="ml-5 space-y-2 border-l border-gray-200 pl-3">
-                                @foreach ($categoria->filhos as $filho)
-                                    <label class="flex cursor-pointer items-center gap-2 text-sm text-gray-700 hover:text-indigo-700">
-                                        <input
-                                            type="checkbox"
-                                            name="categorias[]"
-                                            value="{{ $filho->id }}"
-                                            class="h-3.5 w-3.5 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                                            @checked(in_array($filho->id, $categoriasSelecionadas, true))
-                                        >
-                                        <span>{{ $filho->nome }}</span>
-                                    </label>
-                                @endforeach
-                            </div>
-                        @endif
-                    </div>
-                @empty
-                    <p class="text-sm text-gray-500">{{ __('Nenhuma categoria cadastrada.') }}</p>
-                @endforelse
+                <div
+                    class="flex min-h-[2.75rem] w-full cursor-text flex-wrap items-center gap-2 rounded-md border border-gray-300 bg-white px-2 py-2 shadow-sm focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500"
+                    @click="$refs.busca.focus()"
+                >
+                    <template x-for="(id, indice) in selecionadas" :key="id">
+                        <span class="inline-flex max-w-full items-center gap-1 rounded bg-indigo-600 px-2 py-1 text-xs font-medium text-white" :title="caminho(id)">
+                            <span class="truncate" x-text="caminho(id)"></span>
+                            <button
+                                type="button"
+                                class="rounded p-0.5 leading-none hover:bg-indigo-500"
+                                @click.stop="remover(indice)"
+                                :aria-label="'{{ __('Remover') }} ' + caminho(id)"
+                            >×</button>
+                        </span>
+                    </template>
+
+                    <input
+                        id="categoria-busca"
+                        type="text"
+                        x-ref="busca"
+                        class="min-w-[12rem] flex-1 border-0 bg-transparent p-1 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                        x-model="busca"
+                        @focus="abrir()"
+                        @input="abrir()"
+                        @keydown.enter.prevent="confirmar()"
+                        @keydown.escape.prevent="fechar()"
+                        @keydown.arrow-down.prevent="navegar(1)"
+                        @keydown.arrow-up.prevent="navegar(-1)"
+                        @keydown.backspace="removerUltimaSeVazio()"
+                        placeholder="{{ __('Digite para buscar: volume, ano, suplemento…') }}"
+                        autocomplete="off"
+                        role="combobox"
+                        :aria-expanded="aberto"
+                    >
+                </div>
+
+                <div
+                    x-show="aberto"
+                    x-cloak
+                    class="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-gray-200 bg-white shadow-lg"
+                >
+                    <p class="border-b border-gray-100 px-3 py-1.5 text-xs text-gray-500" x-text="resumoResultados"></p>
+                    <ul class="max-h-72 overflow-auto py-1" role="listbox">
+                        <template x-for="(opcao, indice) in resultados" :key="opcao.id">
+                            <li
+                                class="cursor-pointer px-3 py-2 text-sm"
+                                :class="indice === indiceAtivo ? 'bg-indigo-600 text-white' : 'text-gray-700 hover:bg-indigo-50'"
+                                @mousedown.prevent="selecionar(opcao)"
+                                @mouseenter="indiceAtivo = indice"
+                                role="option"
+                            >
+                                <span class="font-medium" x-text="opcao.nome"></span>
+                                <span
+                                    x-show="opcao.pais"
+                                    class="block text-xs"
+                                    :class="indice === indiceAtivo ? 'text-indigo-100' : 'text-gray-500'"
+                                    x-text="opcao.pais"
+                                ></span>
+                            </li>
+                        </template>
+                    </ul>
+                </div>
             </div>
+            <p class="mt-1 text-xs text-gray-500">{{ __('Sem busca, mostra as categorias mais recentes. Enter adiciona a destacada.') }}</p>
             <x-input-error class="mt-2" :messages="$errors->get('categorias')" />
             <x-input-error class="mt-2" :messages="$errors->get('categorias.*')" />
         </div>

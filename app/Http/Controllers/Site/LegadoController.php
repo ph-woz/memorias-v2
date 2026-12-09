@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Site;
 use App\Http\Controllers\Controller;
 use App\Models\Artigo;
 use App\Models\ArtigoDocumento;
+use App\Models\Categoria;
 use App\Models\PalavraChave;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,13 +33,25 @@ class LegadoController extends Controller
     }
 
     /**
-     * /content/{secao}/{id}?task=artigo.download (listagens do legado).
+     * /content/{secao}/{id}?task=artigo.download (listagens do legado) e /content/past/{id} (volume).
      */
     public function conteudo(Request $request, string $secao, int $arquivoId): Response
     {
-        abort_unless($request->query('task') === 'artigo.download', 404);
+        if ($request->query('task') === 'artigo.download') {
+            return $this->download($arquivoId);
+        }
 
-        return $this->download($arquivoId);
+        abort_unless($secao === 'past', 404);
+
+        return $this->categoria($secao, 'past', $arquivoId);
+    }
+
+    /**
+     * /content/past-issues/past/{id} e /content/supplements/supplement/{id}: volumes e suplementos (mesmo id).
+     */
+    public function categoria(string $secao, string $tipo, int $categoriaId): RedirectResponse
+    {
+        return redirect()->route('site.categorias.show', Categoria::query()->findOrFail($categoriaId), 301);
     }
 
     public function keyword(int $palavraChaveId): RedirectResponse

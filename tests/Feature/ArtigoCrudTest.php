@@ -43,23 +43,52 @@ class ArtigoCrudTest extends TestCase
             ->assertDontSee('Tipo oculto');
     }
 
-    public function test_formulario_de_criacao_exibe_categorias_em_arvore(): void
+    public function test_formulario_oferece_categorias_de_qualquer_nivel_para_busca_com_caminho(): void
     {
         $usuario = User::factory()->create();
         $pai = Categoria::factory()->create(['nome' => 'Ciências', 'slug' => 'ciencias']);
-        $filho = Categoria::factory()->subcategoria($pai)->create([
-            'nome' => 'Biologia',
-            'slug' => 'biologia',
-        ]);
+        $filho = Categoria::factory()->subcategoria($pai)->create(['nome' => 'Biologia', 'slug' => 'biologia']);
+        $neto = Categoria::factory()->subcategoria($filho)->create(['nome' => '28(2) 1934', 'slug' => '282-1934']);
 
         $this->actingAs($usuario)
             ->get(route('artigos.create'))
             ->assertOk()
-            ->assertSee('data-categoria-raiz="'.$pai->id.'"', false)
-            ->assertSee('Ciências')
-            ->assertSee('Biologia')
-            ->assertSee('value="'.$filho->id.'"', false)
-            ->assertDontSee('Ciências › Biologia');
+            ->assertSee('x-data="seletorCategorias(\'seletor-categorias-estado\')"', false)
+            ->assertViewHas('opcoesCategorias', function (array $opcoes) use ($pai, $neto): bool {
+                $porId = collect($opcoes)->keyBy('id');
+
+                return $porId[$neto->id]['pais'] === 'Ciências › Biologia'
+                    && $porId[$pai->id]['pais'] === ''
+                    && $opcoes[0]['id'] === $neto->id;
+            });
+    }
+
+    public function test_usuario_pode_salvar_e_buscar_referencia_interna(): void
+    {
+        $usuario = User::factory()->create();
+        $artigo = Artigo::factory()->for($usuario, 'cadastrante')->create(['titulo' => 'Título no site', 'slug' => 'titulo-no-site']);
+
+        $this->actingAs($usuario)
+            ->put(route('artigos.update', $artigo), [
+                'titulo' => '<p>Título no site</p>',
+                'referencia_interna' => '  0063 First isolation (interno)  ',
+                'slug' => 'titulo-no-site',
+                'conteudo' => $artigo->conteudo,
+                'status' => StatusArtigo::Rascunho->value,
+                'autores_html' => '<p>'.$usuario->nome.'</p>',
+            ])
+            ->assertRedirect(route('artigos.edit', $artigo));
+
+        $this->assertSame('0063 First isolation (interno)', $artigo->fresh()->referencia_interna);
+
+        $this->actingAs($usuario)
+            ->get(route('artigos.edit', $artigo))
+            ->assertSee('value="0063 First isolation (interno)"', false);
+
+        $this->actingAs($usuario)
+            ->get(route('artigos.index', ['q' => 'First isolation']))
+            ->assertOk()
+            ->assertSee('Título no site');
     }
 
     public function test_usuario_pode_salvar_tipo_de_artigo_no_artigo(): void

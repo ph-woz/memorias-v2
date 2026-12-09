@@ -29,6 +29,7 @@ Route::get('/', HomeController::class)->name('home');
 Route::get('/busca', SiteBuscaController::class)->name('site.busca');
 Route::get('/article/keyword/{palavraChaveId}', [LegadoController::class, 'keyword'])->whereNumber('palavraChaveId')->name('site.legado.keyword');
 Route::get('/article/{legadoId}/{nomeUrl?}', [LegadoController::class, 'artigo'])->whereNumber('legadoId')->name('site.legado.artigo');
+Route::get('/content/{secao}/{tipo}/{categoriaId}', [LegadoController::class, 'categoria'])->whereIn('tipo', ['past', 'supplement'])->whereNumber('categoriaId')->name('site.legado.categoria');
 Route::get('/content/{secao}/{arquivoId}', [LegadoController::class, 'conteudo'])->whereNumber('arquivoId')->name('site.legado.conteudo');
 Route::get('/article/{artigo:slug}', SiteArtigoController::class)->name('site.artigos.show');
 Route::get('/categoria/{categoria:slug}', SiteCategoriaController::class)->name('site.categorias.show');
