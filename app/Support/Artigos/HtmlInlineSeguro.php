@@ -18,6 +18,8 @@ class HtmlInlineSeguro
             $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         }
 
+        // "<" que não abre tag é texto (ex.: DOI SICI "…2:6<392::aid-cbic392>3.0.co;2-n").
+        $html = self::escaparMenorQueSolto($html);
         $html = str_ireplace(['<br>', '<br/>', '<br />'], ' ', $html);
         $html = strip_tags($html, self::TAGS_PERMITIDAS);
         $html = (string) preg_replace('/<(\/?)('.implode('|', self::TAGS_PERMITIDAS).')\b[^>]*>/i', '<$1$2>', $html);
@@ -36,5 +38,10 @@ class HtmlInlineSeguro
         $saida = (string) preg_replace('/\s+/u', ' ', $saida);
 
         return trim($saida);
+    }
+
+    public static function escaparMenorQueSolto(string $html): string
+    {
+        return (string) preg_replace('/<(?![a-zA-Z\/!])/', '&lt;', $html);
     }
 }

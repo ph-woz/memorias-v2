@@ -15,7 +15,7 @@ class NormalizarTextoReferencia
 
     public function normalizar(string $texto): string
     {
-        $texto = trim(html_entity_decode(strip_tags($texto), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $texto = trim(html_entity_decode(strip_tags(HtmlInlineSeguro::escaparMenorQueSolto($texto)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         $texto = preg_replace('/\s+/u', ' ', $texto) ?? $texto;
         $texto = trim($texto);
 

@@ -24,4 +24,12 @@ class HtmlInlineSeguroTest extends TestCase
         );
         $this->assertSame('a &lt; b', HtmlInlineSeguro::limpar('a &lt; b'));
     }
+
+    public function test_preserva_menor_que_de_doi_sici(): void
+    {
+        $this->assertSame(
+            'ChemBioChem. doi:10.1002/1439-7633(20010601)2:6&lt;392::aid-cbic392&gt;3.0.co;2-n. <em>x</em>',
+            HtmlInlineSeguro::limpar('<p>ChemBioChem. doi:10.1002/1439-7633(20010601)2:6<392::aid-cbic392>3.0.co;2-n. <em>x</em></p>'),
+        );
+    }
 }
