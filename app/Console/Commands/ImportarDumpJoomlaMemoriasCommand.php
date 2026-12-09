@@ -150,7 +150,7 @@ class ImportarDumpJoomlaMemoriasCommand extends Command
 
         foreach ($this->legacy('area_tematica')->orderBy('id')->cursor() as $row) {
             $id = (int) $row->id;
-            $nome = $this->mapper->texto($row->nome_site)
+            $nome = $this->mapper->textoDoHtml($row->nome_site)
                 ?: ($this->mapper->texto($row->nome) ?? ('Área '.$id));
             $slug = $this->slugUnico(Str::slug($nome) ?: 'area-'.$id, $id, $slugs);
             $lixeira = (int) $row->lixeira === 1;

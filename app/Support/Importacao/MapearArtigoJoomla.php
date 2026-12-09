@@ -24,6 +24,28 @@ class MapearArtigoJoomla
         return $texto !== '' ? $texto : null;
     }
 
+    /**
+     * Texto puro de um campo "nome_site" do legado, que guarda HTML ("<p>Drug</p>",
+     * às vezes codificado como "&lt;p&gt;…").
+     */
+    public function textoDoHtml(?string $valor): ?string
+    {
+        $texto = $this->texto($valor);
+
+        if ($texto === null) {
+            return null;
+        }
+
+        for ($tentativa = 0; $tentativa < 3 && preg_match('/&(?:amp;)*lt;\/?[a-z]/i', $texto) === 1; $tentativa++) {
+            $texto = html_entity_decode($texto, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+
+        $texto = html_entity_decode(strip_tags(str_ireplace(['<br>', '<br/>', '<br />'], ' ', $texto)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $texto = trim((string) preg_replace('/[\s\x{00A0}]+/u', ' ', $texto));
+
+        return $texto !== '' ? $texto : null;
+    }
+
     public function html(?string $valor): ?string
     {
         $texto = $this->texto($valor);
