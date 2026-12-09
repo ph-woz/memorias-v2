@@ -17,8 +17,10 @@ class VinculaCitacoesNoConteudo
      * @param  list<int>|null  $numerosExistentes  quando informado, citações no formato "(n)" só viram link
      *                                             para esses números (como no legado, citação sem referência
      *                                             cadastrada fica como texto)
+     * @param  bool  $somenteEntreParenteses  não trata sobrescritos numéricos soltos como citação (artigo do
+     *                                        legado que cita por autor-ano, ex.: "³²P" não é a referência 32)
      */
-    public function __invoke(string $html, ?array $numerosExistentes = null): string
+    public function __invoke(string $html, ?array $numerosExistentes = null, bool $somenteEntreParenteses = false): string
     {
         $html = trim($html);
 
@@ -43,7 +45,7 @@ class VinculaCitacoesNoConteudo
 
         // Texto que cita no formato "(n)" (legado e importação de PDF): sobrescritos numéricos
         // soltos são expoentes/marcadores (σ⁵⁴, Tyr³⁹⁷, cm²), não citações — como no legado.
-        $usaParenteses = preg_match(self::CITACAO_COM_PARENTESES, $html) === 1;
+        $usaParenteses = $somenteEntreParenteses || preg_match(self::CITACAO_COM_PARENTESES, $html) === 1;
 
         // Citações já limpas (ex.: conteúdo migrado do legado) mantêm o rótulo literal: "(1)", "(3-5)".
         $html = (string) preg_replace_callback(

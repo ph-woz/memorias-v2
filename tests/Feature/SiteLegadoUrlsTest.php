@@ -97,7 +97,7 @@ class SiteLegadoUrlsTest extends TestCase
     {
         $artigo = $this->artigoPublicado([
             'resumo' => '<p>Abstract cites (WHO 2017).</p>',
-            'conteudo' => '<p>Cases registered annually (WHO 2017). Severe (MS 2016).</p>',
+            'conteudo' => '<p>Cases registered annually (WHO 2017). Severe (MS 2016). Labelled with α<sup>3</sup>P-dATP.</p>',
         ]);
 
         // Ordem do legado com salto (1, 3): o número exibido é a ordem, como no Joomla.
@@ -115,6 +115,7 @@ class SiteLegadoUrlsTest extends TestCase
             ->assertSee('(<em>WHO 2017 <button type="button" class="citacao-ref" data-refs="3"', false)
             ->assertSee('<li id="referencia-3" value="3">', false)
             ->assertSee('Abstract cites (<em>WHO 2017 <button', false)
+            ->assertSee('α<sup>3</sup>P-dATP', false)
             ->assertSee('(<em>MS 2016 <button type="button" class="citacao-ref" data-refs="1"', false);
     }
 
