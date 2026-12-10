@@ -175,7 +175,7 @@ class Artigo extends Model
 
     public function documentos(): HasMany
     {
-        return $this->hasMany(ArtigoDocumento::class)->orderBy('ordem');
+        return $this->hasMany(ArtigoDocumento::class)->orderBy('ordem')->orderBy('id');
     }
 
     public function categorias(): BelongsToMany
