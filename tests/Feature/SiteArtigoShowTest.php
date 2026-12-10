@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\StatusArtigo;
 use App\Models\Artigo;
 use App\Models\ArtigoDocumento;
+use App\Models\PalavraChave;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -216,5 +217,23 @@ class SiteArtigoShowTest extends TestCase
             ->assertOk()
             ->assertSee('Título com <em>ênfase</em>', false)
             ->assertSeeText('Título com ênfase');
+    }
+
+    public function test_pagina_do_artigo_mostra_palavras_chave_na_ordem_inclusive_as_da_lixeira(): void
+    {
+        $artigo = Artigo::factory()->for(User::factory(), 'cadastrante')->create([
+            'status' => StatusArtigo::Publicado,
+            'publicado_em' => now()->subDay(),
+        ]);
+        $lixeira = PalavraChave::factory()->create(['nome' => 'signaling pathway']);
+        $lixeira->delete();
+        $artigo->palavrasChave()->attach([
+            PalavraChave::factory()->create(['nome' => 'snail'])->id => ['ordem' => 2],
+            $lixeira->id => ['ordem' => 1],
+        ]);
+
+        $this->get(route('site.artigos.show', $artigo))
+            ->assertOk()
+            ->assertSeeInOrder(['signaling pathway', 'snail']);
     }
 }

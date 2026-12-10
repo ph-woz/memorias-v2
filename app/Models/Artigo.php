@@ -185,7 +185,9 @@ class Artigo extends Model
 
     public function palavrasChave(): BelongsToMany
     {
+        // Como no legado: o artigo mostra as palavras-chave vinculadas mesmo que estejam na lixeira.
         return $this->belongsToMany(PalavraChave::class, 'artigo_palavra_chave', 'artigo_id', 'palavra_chave_id')
+            ->withTrashed()
             ->withPivot('ordem')
             ->orderByPivot('ordem');
     }
