@@ -27,4 +27,17 @@ class MapearArtigoJoomlaTest extends TestCase
         $this->assertSame('Pará', $mapper->desfazerMojibake('Pará'));
         $this->assertNull($mapper->desfazerMojibake(null));
     }
+
+    public function test_fecha_html_truncado_sem_alterar_o_texto(): void
+    {
+        $mapper = app(MapearArtigoJoomla::class);
+
+        $this->assertSame('<p>confirmation assay</p>', $mapper->fecharHtml('<p>confirmation assay<'));
+        $this->assertSame('<p>Phlebotominae)</p>', $mapper->fecharHtml('<p>Phlebotominae)</p'));
+        $this->assertSame('<p>TNF-<span>a</span><span> blockade </span></p>', $mapper->fecharHtml('<p>TNF-<span>a</span><span> blockade </s'));
+        $this->assertSame('<p><i>Aedes aegypti</i> e <b>outros</b></p>', $mapper->fecharHtml('<p><i>Aedes aegypti</i> e <b>outros'));
+        $this->assertSame('<p>p<0.05 e <br> fim<img src="x.jpg"></p>', $mapper->fecharHtml('<p>p<0.05 e <br> fim<img src="x.jpg">'));
+        $this->assertSame('<p>completo</p>', $mapper->fecharHtml('<p>completo</p>'));
+        $this->assertNull($mapper->fecharHtml(null));
+    }
 }

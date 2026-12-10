@@ -50,7 +50,51 @@ class MapearArtigoJoomla
     {
         $texto = $this->texto($valor);
 
-        return $texto !== null ? $this->midias->html($texto) : null;
+        return $texto !== null ? $this->fecharHtml($this->midias->html($texto)) : null;
+    }
+
+    /**
+     * Repara HTML cortado no legado sem mexer no texto: remove a tag pela metade no fim
+     * (campo truncado, ex.: "…assay</p") e fecha as tags que ficaram abertas, para que
+     * o fragmento não engula o restante da página.
+     */
+    public function fecharHtml(?string $valor): ?string
+    {
+        if ($valor === null) {
+            return null;
+        }
+
+        $html = (string) preg_replace('/<\/?(?:[a-zA-Z][^<>]*)?$/', '', $valor);
+        $vazias = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'];
+        $abertas = [];
+
+        preg_match_all('/<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*?(\/?)>/', $html, $tags, PREG_SET_ORDER);
+
+        foreach ($tags as [, $fechamento, $nome, $autoFechada]) {
+            $nome = strtolower($nome);
+
+            if (in_array($nome, $vazias, true) || $autoFechada === '/') {
+                continue;
+            }
+
+            if ($fechamento === '') {
+                $abertas[] = $nome;
+
+                continue;
+            }
+
+            $posicao = array_search($nome, array_reverse($abertas, true), true);
+
+            if ($posicao !== false) {
+                $abertas = array_slice($abertas, 0, $posicao);
+            }
+        }
+
+        foreach (array_reverse($abertas) as $nome) {
+            $html .= '</'.$nome.'>';
+        }
+
+        return $html;
     }
 
     public function htmlOuVazio(?string $valor): string
@@ -109,7 +153,7 @@ class MapearArtigoJoomla
     {
         $id = (int) $row->id;
         $titulo = $this->html($row->nome_site) ?? $this->texto($row->nome) ?? 'Artigo '.$id;
-        $autoresHtml = $this->midias->html($this->normalizarAutoresHtml($row->autores ?? null));
+        $autoresHtml = $this->fecharHtml($this->midias->html($this->normalizarAutoresHtml($row->autores ?? null)));
         $criadoEm = $this->data($row->data_registro) ?? now();
         $atualizadoEm = $this->data($row->data_alteracao) ?? $criadoEm;
         $lixeira = (int) $row->lixeira === 1;

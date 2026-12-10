@@ -405,10 +405,10 @@ class ImportarDumpJoomlaMemoriasCommand extends Command
         $vistos = [];
         $posicoes = [];
 
-        // Mesma ordem de exibição do legado: "ordem" crescente e, sem ordem, o vínculo mais recente primeiro.
+        // Ordem de exibição: "ordem" crescente (preenchida na fonte com a ordem vista no site legado) e, sem ordem, a de cadastro.
         $this->legacy('artigo_keyword')
             ->orderBy('artigo_id')
-            ->orderByRaw('ordem IS NULL, ordem, id DESC')
+            ->orderByRaw('ordem IS NULL, ordem, id')
             ->lazy($chunk)
             ->each(function (object $row) use (&$total, &$linhas, &$vistos, &$posicoes, $artigoIds, $palavraIds): void {
                 $artigoId = (int) $row->artigo_id;
