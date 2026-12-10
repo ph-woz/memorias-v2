@@ -140,6 +140,18 @@
                         {{ __('Ainda não há artigos publicados.') }}
                     </p>
                 @endif
+
+                @if ($destaque || $artigos->isNotEmpty())
+                    <div class="mt-14 flex justify-center">
+                        <a
+                            href="{{ route('site.busca') }}"
+                            class="inline-flex items-center gap-3 border border-ink bg-ink px-6 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-white transition hover:bg-transparent hover:text-ink"
+                        >
+                            {{ __('Ver todos os artigos') }}
+                            <span aria-hidden="true">→</span>
+                        </a>
+                    </div>
+                @endif
             </div>
         </section>
 

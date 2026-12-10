@@ -43,6 +43,8 @@ class HomePageTest extends TestCase
             ->assertOk()
             ->assertSeeText('Últimas publicações')
             ->assertSeeText('Memória na varanda')
+            ->assertSeeText('Ver todos os artigos')
+            ->assertSee('href="'.route('site.busca').'"', false)
             ->assertDontSeeText('Rascunho oculto')
             ->assertSeeText('Categorias')
             ->assertSeeText('Histórias')
