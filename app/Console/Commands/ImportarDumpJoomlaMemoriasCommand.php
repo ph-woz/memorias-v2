@@ -401,34 +401,44 @@ class ImportarDumpJoomlaMemoriasCommand extends Command
         $artigoIds = DB::table('artigos')->pluck('id')->flip();
         $palavraIds = DB::table('palavras_chave')->pluck('id')->flip();
 
-        $this->legacy('artigo_keyword')->orderBy('id')->chunkById($chunk, function ($rows) use (&$total, $artigoIds, $palavraIds): void {
-            $linhas = [];
-            $vistos = [];
+        $linhas = [];
+        $vistos = [];
+        $posicoes = [];
 
-            foreach ($rows as $row) {
+        // Mesma ordem de exibição do legado: "ordem" crescente e, sem ordem, o vínculo mais recente primeiro.
+        $this->legacy('artigo_keyword')
+            ->orderBy('artigo_id')
+            ->orderByRaw('ordem IS NULL, ordem, id DESC')
+            ->lazy($chunk)
+            ->each(function (object $row) use (&$total, &$linhas, &$vistos, &$posicoes, $artigoIds, $palavraIds): void {
                 $artigoId = (int) $row->artigo_id;
                 $palavraId = (int) $row->keyword_id;
                 $chave = $artigoId.':'.$palavraId;
 
                 if (! isset($artigoIds[$artigoId], $palavraIds[$palavraId]) || isset($vistos[$chave])) {
-                    continue;
+                    return;
                 }
 
                 $vistos[$chave] = true;
+                $posicoes[$artigoId] = ($posicoes[$artigoId] ?? 0) + 1;
                 $linhas[] = [
                     'artigo_id' => $artigoId,
                     'palavra_chave_id' => $palavraId,
-                    'ordem' => $row->ordem !== null ? (int) $row->ordem : null,
+                    'ordem' => $posicoes[$artigoId],
                 ];
-            }
 
-            if ($linhas !== []) {
-                DB::table('artigo_palavra_chave')->insert($linhas);
-                $total += count($linhas);
-            }
+                if (count($linhas) >= 1000) {
+                    DB::table('artigo_palavra_chave')->insert($linhas);
+                    $total += count($linhas);
+                    $linhas = [];
+                    $this->output->write('.');
+                }
+            });
 
-            $this->output->write('.');
-        });
+        if ($linhas !== []) {
+            DB::table('artigo_palavra_chave')->insert($linhas);
+            $total += count($linhas);
+        }
 
         $this->newLine();
 
