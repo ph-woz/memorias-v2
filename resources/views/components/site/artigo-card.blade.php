@@ -51,8 +51,8 @@
 
         <h3 @class([
             'conteudo-rico conteudo-rico--titulo mt-3 font-display font-semibold tracking-tight text-ink transition duration-300 group-hover:text-accent-deep [&_p]:m-0',
-            'text-display-feature' => $destaque,
-            'text-xl leading-snug sm:text-2xl' => ! $destaque,
+            '!text-display-feature' => $destaque,
+            '!text-xl !leading-snug sm:!text-2xl' => ! $destaque,
         ])>
             {!! $artigo->titulo !!}
         </h3>

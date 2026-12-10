@@ -366,6 +366,20 @@
     hyphens: auto;
 }
 
+/* Títulos guardam "<p>…</p>" do legado: herdam o tamanho/entrelinha do título, não do corpo do artigo. */
+.conteudo-rico.conteudo-rico--titulo {
+    overflow: visible;
+}
+
+.conteudo-rico.conteudo-rico--titulo p {
+    margin: 0;
+    font-size: inherit;
+    line-height: inherit;
+    text-align: left;
+    text-indent: 0;
+    hyphens: manual;
+}
+
 /* Subtítulo/negrito sozinho no parágrafo — sem recuo de primeira linha (como no PDF). */
 .conteudo-rico.prose :where(p):has(> strong:only-child),
 .conteudo-rico p:has(> strong:only-child) {
