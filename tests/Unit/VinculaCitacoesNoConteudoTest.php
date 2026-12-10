@@ -101,4 +101,16 @@ class VinculaCitacoesNoConteudoTest extends TestCase
         $this->assertStringContainsString('data-refs="6"', $resultado);
         $this->assertStringContainsString('Tyr<sup>397</sup> (pY<sup>397</sup>), σ<sup>54</sup>-dependent, 10 cm<sup>2</sup>.', $resultado);
     }
+
+    public function test_expoente_de_notacao_cientifica_nao_vira_citacao(): void
+    {
+        $html = '<p>Shown before.<sup>5</sup> E-value 4.70e-<sup>05</sup>, 5 &times; 10<sup>7</sup> cells, 1.2x10<sup>-3</sup> M.</p>';
+
+        $resultado = (new VinculaCitacoesNoConteudo)($html);
+
+        $this->assertStringContainsString('data-refs="5"', $resultado);
+        $this->assertStringContainsString('4.70e-<sup>05</sup>', $resultado);
+        $this->assertStringContainsString('10<sup>7</sup> cells', $resultado);
+        $this->assertStringContainsString('1.2x10<sup>-3</sup> M', $resultado);
+    }
 }

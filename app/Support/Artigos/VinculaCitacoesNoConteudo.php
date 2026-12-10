@@ -83,26 +83,43 @@ class VinculaCitacoesNoConteudo
             return str_replace(array_keys($protegidos), array_values($protegidos), $html);
         }
 
+        // Expoentes de notação científica ficam como estão (o normalizador os trataria como citação).
+        $html = (string) preg_replace_callback(
+            '/<sup\b[^>]*>(.*?)<\/sup>/is',
+            function (array $ocorrencia) use ($html, &$protegidos): string {
+                if (! $this->ehExpoente(substr($html, max(0, $ocorrencia[0][1] - 12), min(12, $ocorrencia[0][1])), $ocorrencia[1][0])) {
+                    return $ocorrencia[0][0];
+                }
+
+                $chave = '<!--CITACAO_REF_'.count($protegidos).'-->';
+                $protegidos[$chave] = $ocorrencia[0][0];
+
+                return $chave;
+            },
+            $html,
+            flags: PREG_OFFSET_CAPTURE,
+        );
+
         // Garante <sup>(n, m)</sup> limpo antes de virar botão (remove anos/páginas colados).
         $html = $this->normalizarCitacoes->normalizar($html);
 
         $html = (string) preg_replace_callback(
             '/<sup\b([^>]*)>(.*?)<\/sup>/is',
             function (array $ocorrencia): string {
-                $atributos = $ocorrencia[1] ?? '';
-                $interno = $ocorrencia[2] ?? '';
+                $atributos = $ocorrencia[1][0] ?? '';
+                $interno = $ocorrencia[2][0] ?? '';
 
                 if (
                     str_contains($atributos, 'citacao-ref')
                     || str_contains($interno, 'citacao-ref')
                 ) {
-                    return $ocorrencia[0];
+                    return $ocorrencia[0][0];
                 }
 
                 $numeros = $this->extrairNumeros($interno);
 
                 if ($numeros === []) {
-                    return $ocorrencia[0];
+                    return $ocorrencia[0][0];
                 }
 
                 $refs = implode(',', $numeros);
@@ -116,9 +133,22 @@ class VinculaCitacoesNoConteudo
                 );
             },
             $html,
+            flags: PREG_OFFSET_CAPTURE,
         );
 
         return str_replace(array_keys($protegidos), array_values($protegidos), $html);
+    }
+
+    /**
+     * Sobrescrito que é expoente de notação científica ("4.70e-<sup>05</sup>", "10<sup>7</sup>",
+     * "×10<sup>-3</sup>") ou número com zero à esquerda não é citação.
+     */
+    private function ehExpoente(string $antes, string $interno): bool
+    {
+        $antes = html_entity_decode(strip_tags($antes), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        return preg_match('/^\s*[-\x{2212}\x{2013}]?\s*0\d/u', strip_tags($interno)) === 1
+            || preg_match('/(?:\d[eE]\s*[-+\x{2212}\x{2013}]?|(?<![\d.,])10)\s*$/u', $antes) === 1;
     }
 
     /**
