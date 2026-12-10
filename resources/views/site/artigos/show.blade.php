@@ -59,10 +59,10 @@
                 @if ($volumeLegado || $artigo->tipoArtigo)
                     <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                         @if ($volumeLegado)
-                            <span>Mem Inst Oswaldo Cruz, Rio de Janeiro, {{ $volumeLegado->nome }}</span>
+                            <span data-secao="volume">Mem Inst Oswaldo Cruz, Rio de Janeiro, {{ $volumeLegado->nome }}</span>
                         @endif
                         @if ($artigo->tipoArtigo)
-                            <span class="text-accent-deep">{{ $artigo->tipoArtigo->rotuloNoArtigo() }}</span>
+                            <span class="text-accent-deep" data-secao="tipo">{{ $artigo->tipoArtigo->rotuloNoArtigo() }}</span>
                         @endif
                     </div>
                 @endif
@@ -86,12 +86,12 @@
                     @endif
                 </p>
 
-                <div class="conteudo-rico conteudo-rico--titulo mt-5 font-display !text-display-sm font-semibold !leading-tight text-ink lg:!text-[3.25rem] lg:!leading-[1.12] [&_p]:m-0">
+                <div data-secao="titulo" class="conteudo-rico conteudo-rico--titulo mt-5 font-display !text-display-sm font-semibold !leading-tight text-ink lg:!text-[3.25rem] lg:!leading-[1.12] [&_p]:m-0">
                     {!! $artigo->titulo !!}
                 </div>
 
                 @if (filled($artigo->autores_html))
-                    <div class="conteudo-rico mt-6 text-sm font-medium text-ink-muted [&_p]:m-0">
+                    <div data-secao="autores" class="conteudo-rico mt-6 text-sm font-medium text-ink-muted [&_p]:m-0">
                         {!! $artigo->autores_html !!}
                     </div>
                 @endif
@@ -99,7 +99,7 @@
                 @if (filled($artigo->endereco_instituicoes))
                     <div class="mt-4">
                         <p class="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-ink/45">{{ __('Endereço das instituições') }}</p>
-                        <div class="conteudo-rico conteudo-rico--editorial prose prose-stone mt-2 max-w-none text-ink-muted prose-a:text-accent-deep">
+                        <div data-secao="instituicoes" class="conteudo-rico conteudo-rico--editorial prose prose-stone mt-2 max-w-none text-ink-muted prose-a:text-accent-deep">
                             {!! $artigo->endereco_instituicoes !!}
                         </div>
                     </div>
@@ -120,6 +120,7 @@
                             target="_blank"
                             rel="noopener noreferrer"
                             class="text-accent-deep underline decoration-accent/30 underline-offset-4 hover:text-ink"
+                            data-secao="doi"
                         >
                             {{ $artigo->doi }}
                         </a>
@@ -132,7 +133,7 @@
                 </p>
 
                 @if ($artigo->documentos->isNotEmpty())
-                    <div class="mt-6 flex flex-wrap items-center gap-2">
+                    <div class="mt-6 flex flex-wrap items-center gap-2" data-secao="documentos">
                         @foreach ($artigo->documentos as $documento)
                             @continue(! $documento->url_arquivo)
                             <a
@@ -169,16 +170,16 @@
 
             <div class="mx-auto max-w-6xl px-5 sm:px-8 lg:px-10">
                 @if ($resumoTextoPlano !== '')
-                    <div class="conteudo-rico conteudo-rico--resumo prose prose-stone mt-14 max-w-none font-display text-ink-muted prose-a:text-accent-deep">
+                    <div data-secao="resumo" class="conteudo-rico conteudo-rico--resumo prose prose-stone mt-14 max-w-none font-display text-ink-muted prose-a:text-accent-deep">
                         {!! $resumoComCitacoes !!}
                     </div>
                 @endif
 
                 @if ($artigo->palavrasChave->isNotEmpty())
-                    <div class="mt-8 border-t border-ink/10 pt-6 font-display text-ink-muted">
+                    <div class="mt-8 border-t border-ink/10 pt-6 font-display text-ink-muted" data-secao="palavras-chave">
                         <p class="text-sm leading-relaxed">
                             <span class="font-semibold text-ink">{{ __('Key words') }}:</span>
-                            {!! $artigo->palavrasChave->map(fn ($palavraChave): string => $palavraChave->nomeParaExibicao())->join(' - ') !!}
+                            {!! $artigo->palavrasChave->map(fn ($palavraChave): string => '<span data-palavra-chave>'.$palavraChave->nomeParaExibicao().'</span>')->join(' - ') !!}
                         </p>
                     </div>
                 @endif
@@ -187,7 +188,7 @@
                     <div class="mt-10 border-t border-ink/10 pt-8 text-ink-muted">
                         <div>
                             <p class="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-ink/45">{{ __('Autor correspondente') }}</p>
-                            <div class="conteudo-rico conteudo-rico--editorial prose prose-stone mt-2 max-w-none prose-a:text-accent-deep">
+                            <div data-secao="autor-correspondente" class="conteudo-rico conteudo-rico--editorial prose prose-stone mt-2 max-w-none prose-a:text-accent-deep">
                                 {!! $artigo->autor_correspondente !!}
                             </div>
                         </div>
@@ -195,6 +196,7 @@
                 @endif
 
                 <div
+                    data-secao="conteudo"
                     class="conteudo-rico prose prose-xl prose-stone mt-16 max-w-none prose-headings:font-display prose-headings:tracking-tight prose-a:text-accent-deep"
                 >
                     {!! $conteudoComCitacoes !!}
@@ -230,7 +232,7 @@
                 @endif
 
                 @if ($artigo->referencias->isNotEmpty())
-                    <section class="mt-14 border-t border-ink/10 pt-10">
+                    <section class="mt-14 border-t border-ink/10 pt-10" data-secao="referencias">
                         <h2 class="font-display text-2xl font-semibold tracking-wide text-ink">{{ $tituloReferencias }}</h2>
                         <ol class="mt-5 list-decimal space-y-3 pl-5 text-sm leading-relaxed text-ink-muted">
                             @foreach ($referenciasPainel as $referencia)
