@@ -16,4 +16,15 @@ class MapearArtigoJoomlaTest extends TestCase
         $this->assertSame('Vaccine', $mapper->textoDoHtml('Vaccine'));
         $this->assertNull($mapper->textoDoHtml('<p> </p>'));
     }
+
+    public function test_desfaz_utf8_gravado_duas_vezes_sem_mexer_em_texto_correto(): void
+    {
+        $mapper = app(MapearArtigoJoomla::class);
+
+        $this->assertSame('Maranhão', $mapper->desfazerMojibake('MaranhÃ£o'));
+        $this->assertSame('teste com espaçoo', $mapper->desfazerMojibake('teste com espaÃ§oo'));
+        $this->assertSame('SÃO PAULO', $mapper->desfazerMojibake('SÃO PAULO'));
+        $this->assertSame('Pará', $mapper->desfazerMojibake('Pará'));
+        $this->assertNull($mapper->desfazerMojibake(null));
+    }
 }

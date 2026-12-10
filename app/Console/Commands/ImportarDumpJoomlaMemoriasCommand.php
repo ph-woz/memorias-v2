@@ -183,8 +183,8 @@ class ImportarDumpJoomlaMemoriasCommand extends Command
 
             foreach ($rows as $row) {
                 $id = (int) $row->id;
-                $nome = $this->mapper->texto($row->nome) ?? ('keyword-'.$id);
-                $nomeSite = $this->mapper->texto($row->nome_site ?? null);
+                $nome = $this->mapper->desfazerMojibake($this->mapper->texto($row->nome)) ?? ('keyword-'.$id);
+                $nomeSite = $this->mapper->desfazerMojibake($this->mapper->texto($row->nome_site ?? null));
                 $lixeira = (int) $row->lixeira === 1;
 
                 $linhas[] = [

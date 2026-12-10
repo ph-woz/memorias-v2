@@ -192,6 +192,25 @@ class MapearArtigoJoomla
         return '<p>'.e($texto).'</p>';
     }
 
+    /**
+     * Desfaz UTF-8 gravado duas vezes no legado ("MaranhÃ£o" → "Maranhão"), só quando o texto
+     * inteiro volta a ser UTF-8 válido e sem o padrão "Ã"/"Â" + caractere de continuação.
+     */
+    public function desfazerMojibake(?string $valor): ?string
+    {
+        if ($valor === null || preg_match('/[\x{00C2}\x{00C3}][\x{0080}-\x{00BF}]/u', $valor) !== 1) {
+            return $valor;
+        }
+
+        $bytes = @mb_convert_encoding($valor, 'ISO-8859-1', 'UTF-8');
+
+        if (! is_string($bytes) || ! mb_check_encoding($bytes, 'UTF-8') || str_contains($bytes, '?') && ! str_contains($valor, '?')) {
+            return $valor;
+        }
+
+        return preg_match('/[\x{00C2}\x{00C3}][\x{0080}-\x{00BF}]/u', $bytes) === 1 ? $valor : $bytes;
+    }
+
     public function corrigirCharset(string $valor): string
     {
         if ($valor === '') {
