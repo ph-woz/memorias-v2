@@ -51,7 +51,10 @@ class VinculaCitacoesNoConteudo
         $html = (string) preg_replace_callback(
             self::CITACAO_COM_PARENTESES,
             function (array $ocorrencia) use (&$protegidos, $numerosExistentes): string {
-                $numeros = $this->numerosDeCitacaoLimpa($ocorrencia[1]);
+                // Número de 4 dígitos ("1819") só é tratado aqui quando há referências cadastradas para filtrar.
+                $numeros = $numerosExistentes === null && preg_match('/\d{4}/', $ocorrencia[1]) === 1
+                    ? []
+                    : $this->numerosDeCitacaoLimpa($ocorrencia[1]);
 
                 if ($numeros === []) {
                     return $ocorrencia[0];
