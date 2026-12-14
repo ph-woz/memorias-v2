@@ -149,4 +149,11 @@ class VinculaCitacoesNoConteudoTest extends TestCase
         $this->assertStringContainsString('<sup>(2, 2, 2)</sup>', $resultado);
         $this->assertStringContainsString('<sup>(4, 1819, 5)</sup>', $resultado);
     }
+
+    public function test_sup_vazio_depois_de_citacao_completa_nao_e_juntado(): void
+    {
+        $resultado = (new VinculaCitacoesNoConteudo)('<p>IL-18.<sup>(19,20)</sup><sup> </sup></p>', [19, 20]);
+
+        $this->assertStringContainsString('<sup>(19, 20)</sup></button><sup> </sup>', $resultado);
+    }
 }

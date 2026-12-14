@@ -4,7 +4,10 @@ namespace App\Support\Artigos;
 
 class VinculaCitacoesNoConteudo
 {
-    private const CITACAO_COM_PARENTESES = '/<sup\b[^>]*>\s*(\(\s*\d{1,4}(?:\s*[,\x{2013}\x{2014}-]\s*\d{1,4})*\s*\))\s*<\/sup>/iu';
+    private const CITACAO_COM_PARENTESES = '/<sup\b[^>]*>\s*(\(\s*\d{1,3}(?:\s*[,\x{2013}\x{2014}-]\s*\d{1,3})*\s*\))\s*<\/sup>/iu';
+
+    /** Com referências cadastradas para filtrar, aceita número de 4 dígitos na lista ("(16,17,1819,20)"), como o legado. */
+    private const CITACAO_COM_PARENTESES_ATE_4_DIGITOS = '/<sup\b[^>]*>\s*(\(\s*\d{1,4}(?:\s*[,\x{2013}\x{2014}-]\s*\d{1,4})*\s*\))\s*<\/sup>/iu';
 
     public function __construct(
         private readonly NormalizarCitacoesNoHtml $normalizarCitacoes = new NormalizarCitacoesNoHtml,
@@ -49,12 +52,9 @@ class VinculaCitacoesNoConteudo
 
         // Citações já limpas (ex.: conteúdo migrado do legado) mantêm o rótulo literal: "(1)", "(3-5)".
         $html = (string) preg_replace_callback(
-            self::CITACAO_COM_PARENTESES,
+            $numerosExistentes === null ? self::CITACAO_COM_PARENTESES : self::CITACAO_COM_PARENTESES_ATE_4_DIGITOS,
             function (array $ocorrencia) use (&$protegidos, $numerosExistentes): string {
-                // Número de 4 dígitos ("1819") só é tratado aqui quando há referências cadastradas para filtrar.
-                $numeros = $numerosExistentes === null && preg_match('/\d{4}/', $ocorrencia[1]) === 1
-                    ? []
-                    : $this->numerosDeCitacaoLimpa($ocorrencia[1]);
+                $numeros = $this->numerosDeCitacaoLimpa($ocorrencia[1]);
 
                 if ($numeros === []) {
                     return $ocorrencia[0];
@@ -202,6 +202,11 @@ class VinculaCitacoesNoConteudo
         for ($tentativa = 0; $tentativa < 3; $tentativa++) {
             $antes = $html;
             $html = (string) preg_replace_callback($padrao, function (array $partes): string {
+                // Primeiro <sup> já fecha a citação ("(19,20)" seguido de "<sup> </sup>"): o legado não junta.
+                if (preg_match('/\)\s*$/', $partes[1]) === 1) {
+                    return $partes[0];
+                }
+
                 $juntas = $partes[1].$partes[2];
 
                 return preg_match(self::CITACAO_COM_PARENTESES, '<sup>'.$juntas.'</sup>') === 1
