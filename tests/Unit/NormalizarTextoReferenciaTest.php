@@ -32,4 +32,12 @@ class NormalizarTextoReferenciaTest extends TestCase
             $normalizar->normalizar('01. Autor A. Titulo. 2020.'),
         );
     }
+
+    public function test_mantem_numeracao_quando_pedido_como_no_legado(): void
+    {
+        $this->assertSame(
+            '27. Liu SM. Ferredoxin.',
+            (new NormalizarTextoReferencia)->normalizar('27. Liu SM. Ferredoxin.', removerNumeracao: false),
+        );
+    }
 }

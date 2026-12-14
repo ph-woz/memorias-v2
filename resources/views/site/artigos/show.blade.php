@@ -22,8 +22,9 @@
         ->map(function ($referencia, int $indice) use ($normalizarReferencia, $numerosReferencias): array {
             return [
                 'numero' => $numerosReferencias[$indice],
-                'texto' => $normalizarReferencia->normalizar((string) $referencia->texto),
-                'html' => $normalizarReferencia->normalizarHtml((string) $referencia->texto),
+                // Como no legado: o texto é exibido como gravado, inclusive numeração que já venha nele.
+                'texto' => $normalizarReferencia->normalizar((string) $referencia->texto, removerNumeracao: false),
+                'html' => $normalizarReferencia->normalizarHtml((string) $referencia->texto, removerNumeracao: false),
                 'links' => collect($referencia->links ?? [])
                     ->filter(fn ($link): bool => is_array($link) && preg_match('#^https?://#i', (string) ($link['url'] ?? '')) === 1)
                     ->map(fn (array $link): array => ['texto' => (string) ($link['texto'] ?? 'Link'), 'url' => (string) $link['url']])
