@@ -124,4 +124,12 @@ class VinculaCitacoesNoConteudoTest extends TestCase
         $this->assertStringContainsString('<sup>(4, 5)</sup>', $resultado);
         $this->assertStringContainsString('<sup>(6-8)</sup>', $resultado);
     }
+
+    public function test_citacao_sem_referencia_cadastrada_tambem_exibe_virgula_e_espaco(): void
+    {
+        $resultado = (new VinculaCitacoesNoConteudo)('<p>febre.<sup>(32,33)</sup> Fim.<sup>(1)</sup></p>', [1]);
+
+        $this->assertStringContainsString('febre.<sup>(32, 33)</sup> Fim.', $resultado);
+        $this->assertStringContainsString('data-refs="1"', $resultado);
+    }
 }

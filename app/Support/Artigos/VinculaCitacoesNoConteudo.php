@@ -59,10 +59,14 @@ class VinculaCitacoesNoConteudo
 
                 $chave = '<!--CITACAO_REF_'.count($protegidos).'-->';
                 $numeros = $this->somenteExistentes($numeros, $numerosExistentes);
+                // Citação que o legado gravou partida em dois <sup> é exibida como está: "(10,12)".
+                $rotulo = str_contains($ocorrencia[0], 'data-citacao-partida')
+                    ? trim($ocorrencia[1])
+                    : $this->rotuloComoNoLegado(trim($ocorrencia[1]));
 
                 if ($numeros === []) {
                     // Sem referência cadastrada: o legado mostra o rótulo como texto, sem link.
-                    $protegidos[$chave] = '<sup>'.e(trim($ocorrencia[1])).'</sup>';
+                    $protegidos[$chave] = '<sup>'.e($rotulo).'</sup>';
 
                     return $chave;
                 }
@@ -71,8 +75,7 @@ class VinculaCitacoesNoConteudo
                     '<button type="button" class="citacao-ref" data-refs="%s" aria-label="Abrir referência %s"><sup>%s</sup></button>',
                     e(implode(',', $numeros)),
                     e($this->formatarRotulo($numeros)),
-                    // Citação que o legado gravou partida em dois <sup> é exibida como está: "(10,12)".
-                    e(str_contains($ocorrencia[0], 'data-citacao-partida') ? trim($ocorrencia[1]) : $this->rotuloComoNoLegado(trim($ocorrencia[1]))),
+                    e($rotulo),
                 );
 
                 return $chave;
