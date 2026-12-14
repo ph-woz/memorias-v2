@@ -33,6 +33,7 @@ class MapearArtigoJoomlaTest extends TestCase
         $mapper = app(MapearArtigoJoomla::class);
 
         $this->assertSame('<p>confirmation assay</p>', $mapper->fecharHtml('<p>confirmation assay<'));
+        $this->assertSame('<p>factor 1&lt;</p>', $mapper->fecharHtml('<p>factor 1<', manterMenorQueFinal: true));
         $this->assertSame('<p>Phlebotominae)</p>', $mapper->fecharHtml('<p>Phlebotominae)</p'));
         $this->assertSame('<p>TNF-<span>a</span><span> blockade </span></p>', $mapper->fecharHtml('<p>TNF-<span>a</span><span> blockade </s'));
         $this->assertSame('<p><i>Aedes aegypti</i> e <b>outros</b></p>', $mapper->fecharHtml('<p><i>Aedes aegypti</i> e <b>outros'));

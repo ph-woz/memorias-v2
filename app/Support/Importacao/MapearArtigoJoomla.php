@@ -46,11 +46,11 @@ class MapearArtigoJoomla
         return $texto !== '' ? $texto : null;
     }
 
-    public function html(?string $valor): ?string
+    public function html(?string $valor, bool $manterMenorQueFinal = false): ?string
     {
         $texto = $this->texto($valor);
 
-        return $texto !== null ? $this->fecharHtml($this->midias->html($texto)) : null;
+        return $texto !== null ? $this->fecharHtml($this->midias->html($texto), $manterMenorQueFinal) : null;
     }
 
     /**
@@ -58,13 +58,18 @@ class MapearArtigoJoomla
      * (campo truncado, ex.: "…assay</p") e fecha as tags que ficaram abertas, para que
      * o fragmento não engula o restante da página.
      */
-    public function fecharHtml(?string $valor): ?string
+    /**
+     * @param  bool  $manterMenorQueFinal  "<" solto no fim vira texto: no corpo do artigo o legado o exibe
+     *                                     ("factor 1<"); nos títulos ele some.
+     */
+    public function fecharHtml(?string $valor, bool $manterMenorQueFinal = false): ?string
     {
         if ($valor === null) {
             return null;
         }
 
-        $html = (string) preg_replace('/<\/?(?:[a-zA-Z][^<>]*)?$/', '', $valor);
+        $html = $manterMenorQueFinal ? (string) preg_replace('/<$/', '&lt;', $valor) : $valor;
+        $html = (string) preg_replace('/<\/?(?:[a-zA-Z][^<>]*)?$/', '', $html);
         $vazias = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'];
         $abertas = [];
 
@@ -175,9 +180,7 @@ class MapearArtigoJoomla
             'paginas' => $this->texto($row->pages ?? null),
             'foto' => null,
             'resumo' => $this->html($row->resumo),
-            'conteudo' => $this->htmlOuVazio($row->conteudo) !== ''
-                ? $this->htmlOuVazio($row->conteudo)
-                : '<p></p>',
+            'conteudo' => $this->html($row->conteudo, manterMenorQueFinal: true) ?? '<p></p>',
             'autores_html' => $autoresHtml,
             'titulo_referencias' => null,
             'endereco_instituicoes' => $this->html($row->endereco_instituicao),
