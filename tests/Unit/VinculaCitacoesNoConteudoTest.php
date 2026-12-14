@@ -89,7 +89,7 @@ class VinculaCitacoesNoConteudoTest extends TestCase
 
         $this->assertStringContainsString('data-refs="11" aria-label="Abrir referência 11"><sup>(11)</sup></button>', $resultado);
         $this->assertStringContainsString('data-refs="13" aria-label="Abrir referência 13"><sup>(13)</sup></button>', $resultado);
-        $this->assertStringContainsString('data-refs="7,13" aria-label="Abrir referência 7, 13"><sup>(7,13)</sup></button>', $resultado);
+        $this->assertStringContainsString('data-refs="7,13" aria-label="Abrir referência 7, 13"><sup>(7, 13)</sup></button>', $resultado);
     }
 
     public function test_texto_com_citacoes_entre_parenteses_preserva_sobrescritos_numericos(): void
@@ -112,5 +112,16 @@ class VinculaCitacoesNoConteudoTest extends TestCase
         $this->assertStringContainsString('4.70e-<sup>05</sup>', $resultado);
         $this->assertStringContainsString('10<sup>7</sup> cells', $resultado);
         $this->assertStringContainsString('1.2x10<sup>-3</sup> M', $resultado);
+    }
+
+    public function test_lista_entre_parenteses_exibe_virgula_e_espaco_como_no_legado(): void
+    {
+        $html = '<p>Um.<sup>(1,2,3)</sup> Dois.<sup>(4, 5)</sup> Tres.<sup>(6-8)</sup></p>';
+
+        $resultado = (new VinculaCitacoesNoConteudo)($html);
+
+        $this->assertStringContainsString('data-refs="1,2,3" aria-label="Abrir referência 1, 2, 3"><sup>(1, 2, 3)</sup>', $resultado);
+        $this->assertStringContainsString('<sup>(4, 5)</sup>', $resultado);
+        $this->assertStringContainsString('<sup>(6-8)</sup>', $resultado);
     }
 }

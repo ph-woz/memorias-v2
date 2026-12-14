@@ -71,7 +71,7 @@ class VinculaCitacoesNoConteudo
                     '<button type="button" class="citacao-ref" data-refs="%s" aria-label="Abrir referência %s"><sup>%s</sup></button>',
                     e(implode(',', $numeros)),
                     e($this->formatarRotulo($numeros)),
-                    e(trim($ocorrencia[1])),
+                    e($this->rotuloComoNoLegado(trim($ocorrencia[1]))),
                 );
 
                 return $chave;
@@ -137,6 +137,19 @@ class VinculaCitacoesNoConteudo
         );
 
         return str_replace(array_keys($protegidos), array_values($protegidos), $html);
+    }
+
+    /**
+     * O legado exibe a lista de uma citação entre parênteses separada por vírgula e espaço:
+     * "(1,2,3)" aparece como "(1, 2, 3)". Com intervalo ("(16-22)", "(6-15,26-30)") mantém o texto gravado.
+     */
+    private function rotuloComoNoLegado(string $rotulo): string
+    {
+        if (preg_match('/^\(\s*\d+(?:\s*,\s*\d+)*\s*\)$/', $rotulo) !== 1) {
+            return $rotulo;
+        }
+
+        return '('.implode(', ', preg_split('/\s*,\s*/', trim($rotulo, "() \t\n\r")) ?: []).')';
     }
 
     /**
