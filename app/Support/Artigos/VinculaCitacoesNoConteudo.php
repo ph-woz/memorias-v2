@@ -71,7 +71,8 @@ class VinculaCitacoesNoConteudo
                     '<button type="button" class="citacao-ref" data-refs="%s" aria-label="Abrir referência %s"><sup>%s</sup></button>',
                     e(implode(',', $numeros)),
                     e($this->formatarRotulo($numeros)),
-                    e($this->rotuloComoNoLegado(trim($ocorrencia[1]))),
+                    // Citação que o legado gravou partida em dois <sup> é exibida como está: "(10,12)".
+                    e(str_contains($ocorrencia[0], 'data-citacao-partida') ? trim($ocorrencia[1]) : $this->rotuloComoNoLegado(trim($ocorrencia[1]))),
                 );
 
                 return $chave;
@@ -179,7 +180,7 @@ class VinculaCitacoesNoConteudo
 
                 return preg_match(self::CITACAO_COM_PARENTESES, '<sup>'.$juntas.'</sup>') === 1
                     || preg_match('/^\s*\(\s*[\d,\s\x{2013}\x{2014}-]*$/u', $juntas) === 1
-                    ? '<sup>'.$juntas.'</sup>'
+                    ? '<sup data-citacao-partida>'.$juntas.'</sup>'
                     : $partes[0];
             }, $html);
 
