@@ -59,7 +59,7 @@ class SiteArtigoShowTest extends TestCase
         $artigo = Artigo::factory()->for($usuario, 'cadastrante')->create([
             'titulo' => 'Artigo com citações',
             'slug' => 'citacoes',
-            'conteudo' => '<p>Resultado importante<sup>1, 2</sup> no estudo.</p>',
+            'conteudo' => '<p>Resultado importante<sup>(1, 2)</sup> no estudo de 416 km<sup>2 </sup>estimados.</p>',
             'status' => StatusArtigo::Publicado,
             'publicado_em' => now()->subDay(),
         ]);
@@ -73,6 +73,7 @@ class SiteArtigoShowTest extends TestCase
             ->assertOk()
             ->assertSee('class="citacao-ref"', false)
             ->assertSee('data-refs="1,2"', false)
+            ->assertSee('416 km<sup>2 </sup>estimados', false)
             ->assertSee('artigoReferencias', false)
             ->assertSeeText('Primeira referência completa.')
             ->assertSeeText('Segunda referência completa.');
