@@ -12,7 +12,7 @@ class VinculaCitacoesAutorAnoTest extends TestCase
         $resultado = (new VinculaCitacoesAutorAno)('<p>(Kauffman 2006), again (Kauffman 2006).</p>', [8 => 'Kauffman 2006']);
 
         $this->assertSame(2, substr_count($resultado, '<em>Kauffman 2006 <button type="button" class="citacao-ref" data-refs="8"'));
-        $this->assertStringContainsString('<sup>8</sup></button></em>)', $resultado);
+        $this->assertStringContainsString('<sup>8</sup></button></em> )', $resultado);
     }
 
     public function test_aplica_rotulos_na_ordem_das_referencias_como_o_legado(): void

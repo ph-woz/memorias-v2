@@ -4,7 +4,7 @@ namespace App\Support\Artigos;
 
 /**
  * Reproduz a exibição do legado Joomla: cada ocorrência literal do rótulo autor-ano de uma
- * referência (ex.: "WHO 2017") vira "<em>WHO 2017 ²⁸</em>", com o número clicável.
+ * referência (ex.: "WHO 2017") vira "<em>WHO 2017 ²⁸</em> " (com o espaço final, como no legado), com o número clicável.
  */
 class VinculaCitacoesAutorAno
 {
@@ -29,7 +29,7 @@ class VinculaCitacoesAutorAno
             $html = $this->substituirForaDasTags($html, $rotulo, function () use ($rotulo, $numero, &$vinculados): string {
                 $chave = "\u{E000}".count($vinculados)."\u{E001}";
                 $vinculados[$chave] = sprintf(
-                    '<em>%1$s <button type="button" class="citacao-ref" data-refs="%2$d" aria-label="Abrir referência %2$d"><sup>%2$d</sup></button></em>',
+                    '<em>%1$s <button type="button" class="citacao-ref" data-refs="%2$d" aria-label="Abrir referência %2$d"><sup>%2$d</sup></button></em> ',
                     $rotulo,
                     $numero,
                 );
