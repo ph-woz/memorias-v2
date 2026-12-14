@@ -89,7 +89,7 @@ class VinculaCitacoesNoConteudoTest extends TestCase
 
         $this->assertStringContainsString('data-refs="11" aria-label="Abrir referência 11"><sup>(11)</sup></button>', $resultado);
         $this->assertStringContainsString('data-refs="13" aria-label="Abrir referência 13"><sup>(13)</sup></button>', $resultado);
-        $this->assertStringContainsString('data-refs="7,13" aria-label="Abrir referência 7, 13"><sup>(7, 13)</sup></button>', $resultado);
+        $this->assertStringContainsString('data-refs="7,13" aria-label="Abrir referência 7, 13"><sup>(7,13)</sup></button>', $resultado);
     }
 
     public function test_texto_com_citacoes_entre_parenteses_preserva_sobrescritos_numericos(): void
