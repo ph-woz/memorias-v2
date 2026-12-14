@@ -237,4 +237,17 @@ class SiteArtigoShowTest extends TestCase
             ->assertOk()
             ->assertSeeInOrder(['signaling pathway', 'snail']);
     }
+
+    public function test_titulo_nao_exibe_quebra_de_linha_gravada_como_no_legado(): void
+    {
+        $artigo = Artigo::factory()->for(User::factory(), 'cadastrante')->create([
+            'titulo' => '<p>Peroxisome proliferator-activated<br />receptor gamma</p>',
+            'status' => StatusArtigo::Publicado,
+            'publicado_em' => now()->subDay(),
+        ]);
+
+        $this->get(route('site.artigos.show', $artigo))
+            ->assertOk()
+            ->assertSee('proliferator-activatedreceptor gamma', false);
+    }
 }

@@ -89,7 +89,7 @@
                 </p>
 
                 <div data-secao="titulo" class="conteudo-rico conteudo-rico--titulo mt-5 font-display !text-display-sm font-semibold !leading-tight text-ink lg:!text-[3.25rem] lg:!leading-[1.12] [&_p]:m-0">
-                    {!! $artigo->titulo !!}
+                    {!! $artigo->tituloParaExibicao() !!}
                 </div>
 
                 @if (filled($artigo->autores_html))

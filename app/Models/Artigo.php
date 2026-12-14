@@ -247,6 +247,14 @@ class Artigo extends Model
         return $this->status === StatusArtigo::Publicado;
     }
 
+    /**
+     * Título para exibição: como no legado, a quebra de linha gravada no título não aparece no site.
+     */
+    public function tituloParaExibicao(): string
+    {
+        return (string) preg_replace('/<br\s*\/?>/i', '', (string) $this->titulo);
+    }
+
     public function tituloTextoPlano(): string
     {
         return trim(html_entity_decode(strip_tags((string) $this->titulo), ENT_QUOTES | ENT_HTML5, 'UTF-8'));

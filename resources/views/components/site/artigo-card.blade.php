@@ -54,7 +54,7 @@
             '!text-display-feature' => $destaque,
             '!text-xl !leading-snug sm:!text-2xl' => ! $destaque,
         ])>
-            {!! $artigo->titulo !!}
+            {!! $artigo->tituloParaExibicao() !!}
         </h3>
 
         @php
