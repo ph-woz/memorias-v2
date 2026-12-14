@@ -164,8 +164,7 @@ class VinculaCitacoesNoConteudo
         $espacoFinal = substr($interno, strlen($nucleo));
 
         if ($interno !== ltrim($interno)
-            || preg_match('/^\(\d+(?:\s*,\s*\d+)*\)$/', $nucleo) !== 1
-            || (str_contains($nucleo, ',') && $espacoFinal !== '')) {
+            || preg_match('/^\(\d+(?:\s*,\s*\d+)*\)$/', $nucleo) !== 1) {
             return $interno;
         }
 

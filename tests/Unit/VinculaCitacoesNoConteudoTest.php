@@ -133,11 +133,11 @@ class VinculaCitacoesNoConteudoTest extends TestCase
         $this->assertStringContainsString('data-refs="1"', $resultado);
     }
 
-    public function test_citacao_com_espaco_no_sup_fica_como_gravada_como_no_legado(): void
+    public function test_citacao_com_espaco_inicial_fica_como_gravada_e_lista_com_espaco_final_e_formatada(): void
     {
         $resultado = (new VinculaCitacoesNoConteudo)('<p>A.<sup>(2,4) </sup>B<sup> (9)</sup> C.<sup>(16) </sup>D</p>', [2, 4, 9, 16]);
 
-        $this->assertStringContainsString('<sup>(2,4) </sup></button>B', $resultado);
+        $this->assertStringContainsString('<sup>(2, 4) </sup></button>B', $resultado);
         $this->assertStringContainsString('<sup> (9)</sup></button> C.', $resultado);
         $this->assertStringContainsString('<sup>(16) </sup></button>D', $resultado);
     }
