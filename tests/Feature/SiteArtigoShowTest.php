@@ -250,4 +250,17 @@ class SiteArtigoShowTest extends TestCase
             ->assertOk()
             ->assertSee('proliferator-activatedreceptor gamma', false);
     }
+
+    public function test_conteudo_troca_barra_vertical_como_no_legado(): void
+    {
+        $artigo = Artigo::factory()->for(User::factory(), 'cadastrante')->create([
+            'conteudo' => '<p>ACCEPT SUBMISSION | RECEIVED 16 OCTOBER 2024</p>',
+            'status' => StatusArtigo::Publicado,
+            'publicado_em' => now()->subDay(),
+        ]);
+
+        $this->get(route('site.artigos.show', $artigo))
+            ->assertOk()
+            ->assertSee('ACCEPT SUBMISSION  |RECEIVED 16 OCTOBER 2024', false);
+    }
 }

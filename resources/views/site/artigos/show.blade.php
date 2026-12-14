@@ -10,7 +10,7 @@
     $vinculaAutorAno = app(\App\Support\Artigos\VinculaCitacoesAutorAno::class);
     $resumoComCitacoes = $vinculaAutorAno((string) $artigo->resumo, $rotulosCitacao);
     $conteudoComCitacoes = app(\App\Support\Artigos\VinculaCitacoesNoConteudo::class)(
-        $vinculaAutorAno((string) $artigo->conteudo, $rotulosCitacao),
+        $vinculaAutorAno($artigo->conteudoParaExibicao(), $rotulosCitacao),
         $artigo->referencias->isNotEmpty() ? $numerosReferencias : null,
         // Como no legado: só "(n)" e autor-ano viram link; sobrescrito numérico solto (km², χ², 10⁶) fica como texto.
         true,

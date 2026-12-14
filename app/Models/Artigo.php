@@ -248,6 +248,15 @@ class Artigo extends Model
     }
 
     /**
+     * Conteúdo para exibição: o legado troca "| " por " |" no corpo do artigo ("SUBMISSION | RECEIVED"
+     * aparece como "SUBMISSION  |RECEIVED"); o site reproduz para ficar igual.
+     */
+    public function conteudoParaExibicao(): string
+    {
+        return str_replace('| ', ' |', (string) $this->conteudo);
+    }
+
+    /**
      * Título para exibição: como no legado, a quebra de linha gravada no título não aparece no site.
      */
     public function tituloParaExibicao(): string
