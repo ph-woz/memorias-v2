@@ -119,7 +119,8 @@ class Artigo extends Model
     {
         $ordens = $this->referencias->values()->map(fn (ArtigoReferencia $referencia): int => (int) $referencia->ordem)->all();
 
-        if ($ordens !== [] && min($ordens) > 0 && count(array_unique($ordens)) === count($ordens)) {
+        // Como no legado: o número exibido é o gravado, mesmo repetido ("02. 02. 02. 04.").
+        if ($ordens !== [] && min($ordens) > 0) {
             return $ordens;
         }
 

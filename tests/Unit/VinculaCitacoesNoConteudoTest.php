@@ -132,4 +132,21 @@ class VinculaCitacoesNoConteudoTest extends TestCase
         $this->assertStringContainsString('febre.<sup>(32, 33)</sup> Fim.', $resultado);
         $this->assertStringContainsString('data-refs="1"', $resultado);
     }
+
+    public function test_citacao_com_espaco_no_sup_fica_como_gravada_como_no_legado(): void
+    {
+        $resultado = (new VinculaCitacoesNoConteudo)('<p>A.<sup>(2,4) </sup>B<sup> (9)</sup> C.<sup>(16) </sup>D</p>', [2, 4, 9, 16]);
+
+        $this->assertStringContainsString('<sup>(2,4) </sup></button>B', $resultado);
+        $this->assertStringContainsString('<sup> (9)</sup></button> C.', $resultado);
+        $this->assertStringContainsString('<sup>(16) </sup></button>D', $resultado);
+    }
+
+    public function test_numero_com_referencias_repetidas_e_numero_de_quatro_digitos_como_no_legado(): void
+    {
+        $resultado = (new VinculaCitacoesNoConteudo)('<p>A.<sup>(2)</sup> B.<sup>(4,1819,5)</sup></p>', [2, 2, 2, 4, 5]);
+
+        $this->assertStringContainsString('<sup>(2, 2, 2)</sup>', $resultado);
+        $this->assertStringContainsString('<sup>(4, 1819, 5)</sup>', $resultado);
+    }
 }

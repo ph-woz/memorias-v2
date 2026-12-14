@@ -4,7 +4,7 @@ namespace App\Support\Artigos;
 
 class VinculaCitacoesNoConteudo
 {
-    private const CITACAO_COM_PARENTESES = '/<sup\b[^>]*>\s*(\(\s*\d{1,3}(?:\s*[,\x{2013}\x{2014}-]\s*\d{1,3})*\s*\))\s*<\/sup>/iu';
+    private const CITACAO_COM_PARENTESES = '/<sup\b[^>]*>\s*(\(\s*\d{1,4}(?:\s*[,\x{2013}\x{2014}-]\s*\d{1,4})*\s*\))\s*<\/sup>/iu';
 
     public function __construct(
         private readonly NormalizarCitacoesNoHtml $normalizarCitacoes = new NormalizarCitacoesNoHtml,
@@ -59,10 +59,7 @@ class VinculaCitacoesNoConteudo
 
                 $chave = '<!--CITACAO_REF_'.count($protegidos).'-->';
                 $numeros = $this->somenteExistentes($numeros, $numerosExistentes);
-                // Citação que o legado gravou partida em dois <sup> é exibida como está: "(10,12)".
-                $rotulo = str_contains($ocorrencia[0], 'data-citacao-partida')
-                    ? trim($ocorrencia[1])
-                    : $this->rotuloComoNoLegado(trim($ocorrencia[1]));
+                $rotulo = $this->rotuloComoNoLegado($ocorrencia[0], $ocorrencia[1], $numerosExistentes);
 
                 if ($numeros === []) {
                     // Sem referência cadastrada: o legado mostra o rótulo como texto, sem link.
@@ -144,16 +141,39 @@ class VinculaCitacoesNoConteudo
     }
 
     /**
-     * O legado exibe a lista de uma citação entre parênteses separada por vírgula e espaço:
-     * "(1,2,3)" aparece como "(1, 2, 3)". Com intervalo ("(16-22)", "(6-15,26-30)") mantém o texto gravado.
+     * Texto da citação como o legado exibe:
+     * - lista colada ao </sup> sai com vírgula e espaço: "(1,2,3)" → "(1, 2, 3)";
+     * - número com mais de uma referência gravada sai repetido: "(2)" → "(2, 2, 2)";
+     * - espaço antes do "(", lista com espaço antes do </sup>, intervalo ("(16-22)") e citação
+     *   gravada partida em dois <sup> ficam exatamente como gravados.
+     *
+     * @param  list<int>|null  $existentes
      */
-    private function rotuloComoNoLegado(string $rotulo): string
+    private function rotuloComoNoLegado(string $sup, string $citacao, ?array $existentes): string
     {
-        if (preg_match('/^\(\s*\d+(?:\s*,\s*\d+)*\s*\)$/', $rotulo) !== 1) {
-            return $rotulo;
+        $interno = (string) preg_replace('/^<sup\b[^>]*>|<\/sup>$/i', '', $sup);
+
+        if (str_contains($sup, 'data-citacao-partida')) {
+            return trim($citacao);
         }
 
-        return '('.implode(', ', preg_split('/\s*,\s*/', trim($rotulo, "() \t\n\r")) ?: []).')';
+        $nucleo = rtrim($interno);
+        $espacoFinal = substr($interno, strlen($nucleo));
+
+        if ($interno !== ltrim($interno)
+            || preg_match('/^\(\d+(?:\s*,\s*\d+)*\)$/', $nucleo) !== 1
+            || (str_contains($nucleo, ',') && $espacoFinal !== '')) {
+            return $interno;
+        }
+
+        $quantas = array_count_values($existentes ?? []);
+        $numeros = [];
+
+        foreach (preg_split('/\s*,\s*/', trim($nucleo, '()')) ?: [] as $numero) {
+            array_push($numeros, ...array_fill(0, max(1, $quantas[(int) $numero] ?? 1), $numero));
+        }
+
+        return '('.implode(', ', $numeros).')'.$espacoFinal;
     }
 
     /**
